@@ -1,0 +1,254 @@
+{
+  "schema_version": 1,
+  "target": {
+    "device": "erhai",
+    "memory_gib": 16,
+    "soc": "SM8750P"
+  },
+  "scope": "CAPTURED_FIRMWARE_NOT_RUNTIME_AUTHORITY",
+  "native_drivers": {
+    "NpaDxe": {
+      "file_guid": "cb29f4d1-7f37-4692-a416-93e82e219711",
+      "pe": "native/NpaDxe.efi",
+      "depex": "native/NpaDxe.depex"
+    },
+    "RpmhDxe": {
+      "file_guid": "cb29f4d1-7f37-4692-a416-93e82e219766",
+      "pe": "native/RpmhDxe.efi",
+      "depex": "native/RpmhDxe.depex"
+    },
+    "ULogDxe": {
+      "file_guid": "e43128a8-8692-42b6-8afa-676158578d18",
+      "pe": "native/ULogDxe.efi",
+      "depex": "native/ULogDxe.depex"
+    },
+    "SmemDxe": {
+      "file_guid": "f541d663-4a48-40aa-aabf-ff158ccae34c",
+      "pe": "native/SmemDxe.efi",
+      "depex": "native/SmemDxe.depex"
+    },
+    "ClockDxe": {
+      "file_guid": "4db5dea6-5302-4d1a-8a82-677a683b0d29",
+      "pe": "native/ClockDxe.efi",
+      "depex": "native/ClockDxe.depex"
+    },
+    "DALTLMM": {
+      "file_guid": "8681cc5a-0df6-441e-b4b8-e915c538f067",
+      "pe": "native/DALTLMM.efi",
+      "depex": "native/DALTLMM.depex"
+    },
+    "VcsDxe": {
+      "file_guid": "8bd3b475-401a-4b0b-9315-edee61a1eae5",
+      "pe": "native/VcsDxe.efi",
+      "depex": "native/VcsDxe.depex"
+    },
+    "DALSys": {
+      "file_guid": "8e9bd160-b184-11df-94e2-0800200c9a66",
+      "pe": "native/DALSys.efi",
+      "depex": "native/DALSys.depex"
+    },
+    "HALIOMMU": {
+      "file_guid": "9a00771f-36d4-4dd5-8916-c48ed9b16b86",
+      "pe": "native/HALIOMMU.efi",
+      "depex": "native/HALIOMMU.depex"
+    },
+    "Qup": {
+      "file_guid": "a16b79d2-afe0-4aed-a3ab-8ce3fd0f8c71",
+      "pe": "native/Qup.efi",
+      "depex": "native/Qup.depex"
+    },
+    "CmdDbDxe": {
+      "file_guid": "aba01ff8-2ccb-4e12-8b2e-cd3f4a742993",
+      "pe": "native/CmdDbDxe.efi",
+      "depex": "native/CmdDbDxe.depex"
+    },
+    "HWIODxeDriver": {
+      "file_guid": "af9763a2-033b-4109-8e17-56a98d380c92",
+      "pe": "native/HWIODxeDriver.efi",
+      "depex": "native/HWIODxeDriver.depex"
+    },
+    "PlatformInfoDxeDriver": {
+      "file_guid": "b105211b-bbbd-4add-a3b0-d1cf4a52154c",
+      "pe": "native/PlatformInfoDxeDriver.efi",
+      "depex": "native/PlatformInfoDxeDriver.depex"
+    },
+    "PwrUtilsDxe": {
+      "file_guid": "0401b830-bff9-44a2-a5f6-95734a33c017",
+      "pe": "native/PwrUtilsDxe.efi",
+      "depex": "native/PwrUtilsDxe.depex"
+    },
+    "I2C": {
+      "file_guid": "04de8591-d2b3-4077-bbbe-b12070094eb6",
+      "pe": "native/I2C.efi",
+      "depex": "native/I2C.depex"
+    },
+    "ChipInfo": {
+      "file_guid": "10e193df-9966-44e7-b17c-59dd831e20fc",
+      "pe": "native/ChipInfo.efi",
+      "depex": "native/ChipInfo.depex"
+    }
+  },
+  "board_dtb": {
+    "path": "dtb/erhai.dtb",
+    "source_sha256": "f351971497a5d52cd8e23400b9c0e94e5ca53e9083a0e541526ae2041b7bb813",
+    "hardware_scope_unchanged": true,
+    "removed_properties": {
+      "/": [],
+      "/chosen": [
+        "bootargs",
+        "kaslr-seed",
+        "linux,initrd-end",
+        "linux,initrd-start"
+      ]
+    }
+  },
+  "xbl_config_dtb": {
+    "path": "dtb/xbl-config.dtb",
+    "source_sha256": "a5c4cb68e48c14f5bdbe45f14fe38154ab3c2a99f0464c9185026733976d725d"
+  },
+  "provenance": {
+    "board_source": "Captured runtime board FDT, with only root/chosen snapshot properties removed; hardware tree and reservations unchanged",
+    "distribution_license_status": "NOT_REVIEWED",
+    "native_source": "Original EFI PE and DEPEX sections extracted from captured factory uefi_a",
+    "uefi_image_sha256": "ca72c899177c54a6fa2876d65c9881ba1cbb4ef3dd3afcd584e33ec1194e2dac",
+    "xbl_source": "Configuration FDT extracted from captured xbl_config_a"
+  },
+  "files": {
+    "dtb/erhai.dtb": {
+      "bytes": 1598879,
+      "sha256": "538132592e9a8f8947384535d2d0fe334931ab336415071ef6632cccb8b041da"
+    },
+    "dtb/xbl-config.dtb": {
+      "bytes": 153855,
+      "sha256": "a5c4cb68e48c14f5bdbe45f14fe38154ab3c2a99f0464c9185026733976d725d"
+    },
+    "native/ChipInfo.depex": {
+      "bytes": 36,
+      "sha256": "5a2204901e9095761d883230974b7d3265bb85eb6eecfd02550ce4d17ec61802"
+    },
+    "native/ChipInfo.efi": {
+      "bytes": 49152,
+      "sha256": "66d9e7b91986375e16a8e0b46168c870c45c8a557bda56128e3374c505943a5b"
+    },
+    "native/ClockDxe.depex": {
+      "bytes": 54,
+      "sha256": "c8001e9cea134cf8205ad4167fd0ff3b8dab6ecf325c723158cc6916e4a9b1cf"
+    },
+    "native/ClockDxe.efi": {
+      "bytes": 278528,
+      "sha256": "0227d590c000485326a60097c32059054fb9b720434b1641f915761d7168b3b8"
+    },
+    "native/CmdDbDxe.depex": {
+      "bytes": 2,
+      "sha256": "557c754d26e2667287367a856ea5fcd584f35ab796d24a6a875d1648a4637d23"
+    },
+    "native/CmdDbDxe.efi": {
+      "bytes": 32768,
+      "sha256": "b07dd9e7e0a7583a9cce25c27693c463f29de560c3d433d40370e2646ceed726"
+    },
+    "native/DALSys.depex": {
+      "bytes": 18,
+      "sha256": "445084b65f55991565be20b692e489f28006a91c3d0a050eae2a8eebdf12f563"
+    },
+    "native/DALSys.efi": {
+      "bytes": 344064,
+      "sha256": "c8c3104002ee73964b798b42a0c990b0c5b83463b1f2626f49d3cbe5ef90881d"
+    },
+    "native/DALTLMM.depex": {
+      "bytes": 18,
+      "sha256": "51e48aff95a5c61299f0c6b7550d1e2348078025c313f63c206f4d6f5cf36477"
+    },
+    "native/DALTLMM.efi": {
+      "bytes": 49152,
+      "sha256": "397c1f082614355ee1272faf4a89b65a2a846d15555052bc6ef67cce4f8267b8"
+    },
+    "native/HALIOMMU.depex": {
+      "bytes": 216,
+      "sha256": "8d212b55931b8b7178a06d7d5ff305306299accdbd845743b3c58bdf2e62a45f"
+    },
+    "native/HALIOMMU.efi": {
+      "bytes": 143360,
+      "sha256": "9c8618dd86714aa816256a1fcc4f18d6e84e9688748314304b1f20c273ad8510"
+    },
+    "native/HWIODxeDriver.depex": {
+      "bytes": 18,
+      "sha256": "51e48aff95a5c61299f0c6b7550d1e2348078025c313f63c206f4d6f5cf36477"
+    },
+    "native/HWIODxeDriver.efi": {
+      "bytes": 32768,
+      "sha256": "76509c6e1fa064cd854a527f14cf546c91b4fb3a0bdbd23f99852454c7752022"
+    },
+    "native/I2C.depex": {
+      "bytes": 72,
+      "sha256": "95cfa13b1308bf157c24a44e7492c34335e9af953a0056da17fb047bdeb2dd50"
+    },
+    "native/I2C.efi": {
+      "bytes": 61440,
+      "sha256": "1b2c07b1c3b583dc3da22f35e0489cb42ace0a4aa57d666b31f87e4e59930724"
+    },
+    "native/NpaDxe.depex": {
+      "bytes": 2,
+      "sha256": "557c754d26e2667287367a856ea5fcd584f35ab796d24a6a875d1648a4637d23"
+    },
+    "native/NpaDxe.efi": {
+      "bytes": 77824,
+      "sha256": "b1cad0fd531bf2aeb7f5ce2845fb385db57ed8c477175891650ae66677752d1a"
+    },
+    "native/PlatformInfoDxeDriver.depex": {
+      "bytes": 18,
+      "sha256": "51e48aff95a5c61299f0c6b7550d1e2348078025c313f63c206f4d6f5cf36477"
+    },
+    "native/PlatformInfoDxeDriver.efi": {
+      "bytes": 32768,
+      "sha256": "8753ffb6fbe195abc25f870b8a3e9972535ceeb441d48893d1a2c0609a36897f"
+    },
+    "native/PwrUtilsDxe.depex": {
+      "bytes": 18,
+      "sha256": "69f6f40457ed7a884f56e034cb84bf53bf4cb3210cc31839e0d1a5d86b460a94"
+    },
+    "native/PwrUtilsDxe.efi": {
+      "bytes": 32768,
+      "sha256": "a761c980f658f1e89c4269586cd4f67e846d0f91a1f5c054eb03d6d2625ac5ee"
+    },
+    "native/Qup.depex": {
+      "bytes": 72,
+      "sha256": "95cfa13b1308bf157c24a44e7492c34335e9af953a0056da17fb047bdeb2dd50"
+    },
+    "native/Qup.efi": {
+      "bytes": 28672,
+      "sha256": "fb0b5a5fc319f077a467288f86103d37541a89fb48055eb3d5d68496b068690f"
+    },
+    "native/RpmhDxe.depex": {
+      "bytes": 36,
+      "sha256": "4222f37e19a4b252aa185240a267b613ee5e464543e682f222a21fea7c0ed2a2"
+    },
+    "native/RpmhDxe.efi": {
+      "bytes": 61440,
+      "sha256": "85e1ebd23791b0ac2e2b59b579a79e8780660e17b04a2dc811587ea0d03455b1"
+    },
+    "native/SmemDxe.depex": {
+      "bytes": 2,
+      "sha256": "557c754d26e2667287367a856ea5fcd584f35ab796d24a6a875d1648a4637d23"
+    },
+    "native/SmemDxe.efi": {
+      "bytes": 40960,
+      "sha256": "5e66b93ae5a62b7b9b8e27930aa2a14309cb352a036b22557bab80e182952b1e"
+    },
+    "native/ULogDxe.depex": {
+      "bytes": 2,
+      "sha256": "557c754d26e2667287367a856ea5fcd584f35ab796d24a6a875d1648a4637d23"
+    },
+    "native/ULogDxe.efi": {
+      "bytes": 77824,
+      "sha256": "7e42febff51f07af3635621c157195a4baee60da95d962db20fe7faadb265aa3"
+    },
+    "native/VcsDxe.depex": {
+      "bytes": 54,
+      "sha256": "c8001e9cea134cf8205ad4167fd0ff3b8dab6ecf325c723158cc6916e4a9b1cf"
+    },
+    "native/VcsDxe.efi": {
+      "bytes": 69632,
+      "sha256": "c51528a695b84ed41b7c9ea0880484fccc916dd4967de85d114ec82d72b1830e"
+    }
+  }
+}

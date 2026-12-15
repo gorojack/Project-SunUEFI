@@ -1,0 +1,14 @@
+#!/bin/bash
+build() {
+    add_full_dir /usr/lib/firmware/ath12k/WCN7860
+    add_full_dir /usr/lib/firmware/qcom/sm8750/erhai
+    add_full_dir /usr/lib/firmware/qca
+    add_full_dir /usr/lib/firmware/awinic/erhai
+    add_file /usr/lib/firmware/qcom/gen80000_sqe.fw
+    add_file /usr/lib/firmware/qcom/gen80000_gmu.bin
+    add_file /usr/lib/firmware/qcom/gen80000_aqe.fw
+    add_file /usr/lib/firmware/novatek/nt36536-xn242.bin
+}
+help() {
+    echo "Include OnePlus Pad 2 Pro early firmware in initramfs"
+}

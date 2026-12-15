@@ -1,0 +1,24 @@
+[Defines]
+  INF_VERSION = 0x0001001B
+  BASE_NAME = ErhaiDisplayDxe
+  FILE_GUID = 7D3B9E41-2C58-4A6F-9B1D-5E8A0F2C4D71
+  MODULE_TYPE = DXE_DRIVER
+  VERSION_STRING = 1.0
+  ENTRY_POINT = ErhaiDisplayDxeEntry
+
+[Sources]
+  ErhaiDisplayDxe.c
+  PanelXn242.c
+  PanelXn242.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  DebugLib
+  DxeServicesTableLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Depex]
+  gEfiCpuArchProtocolGuid

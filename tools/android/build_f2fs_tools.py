@@ -46,7 +46,7 @@ def build(output, sysroot=None, arch='aarch64', jobs=4):
     if not source.exists():
         source.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(['git', 'init', str(source)], check=True)
-    if subprocess.check_output(['git', '-C', str(source), 'rev-parse', '--show-toplevel'], text=True).strip() != str(source):
+    if Path(subprocess.check_output(['git', '-C', str(source), 'rev-parse', '--show-toplevel'], text=True).strip()).resolve() != source.resolve():
         raise ValueError('F2FS source cache is not an independent repository')
     if subprocess.check_output(['git', '-C', str(source), 'status', '--porcelain'], text=True):
         raise ValueError('F2FS source cache contains local changes')

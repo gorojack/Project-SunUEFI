@@ -52,8 +52,13 @@ static int ReadByte(uint16_t Apid, uint16_t Address, uint8_t *Value) {
 int PianoEarlyKeysSample(const PIANO_EARLY_KEYS *Keys, uint8_t *Pressed) {
   uint8_t Pon, Gpio;
   if (!ReadByte(Keys->PonApid, 0x1310, &Pon) || !ReadByte(Keys->GpioApid, 0x8D10, &Gpio)) return 0;
+#ifdef SUNUEFI_VOLUME_UP_RESIN
+  *Pressed = ((Pon & 0x80) ? PIANO_EARLY_KEY_POWER : 0) |
+    ((Pon & 0x40) ? PIANO_EARLY_KEY_UP : 0) | ((Gpio & 1) ? 0 : PIANO_EARLY_KEY_DOWN);
+#else
   *Pressed = ((Pon & 0x80) ? PIANO_EARLY_KEY_POWER : 0) |
     ((Pon & 0x40) ? PIANO_EARLY_KEY_DOWN : 0) | ((Gpio & 1) ? 0 : PIANO_EARLY_KEY_UP);
+#endif
   return 1;
 }
 

@@ -1,2 +1,2 @@
-# User may override before this session default is loaded.
-export QT_SCALE_FACTOR="${QT_SCALE_FACTOR:-2}"
+# Output scaling is handled natively by kwin_wayland via kwinoutputconfig.json.
+# Do not set QT_SCALE_FACTOR here, as it double-scales Qt apps on Wayland.

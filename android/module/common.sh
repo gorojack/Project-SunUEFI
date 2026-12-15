@@ -157,7 +157,11 @@ piano_boot_source_warning() {
   fi
 }
 piano_current_identity() {
-  [ "$(getprop ro.product.device)" = piano ] || piano_fail "Only piano is supported." || return
+  case "$(getprop ro.product.device)" in
+    piano) ;;
+    OP615EL1) [ "$(getprop ro.product.model)" = OPD2413 ] || piano_fail "Only piano or OPD2413 is supported." || return ;;
+    *) piano_fail "Only piano or OPD2413 is supported." || return ;;
+  esac
   slot=$(getprop ro.boot.slot_suffix)
   case "$slot" in _a|_b) ;; *) piano_fail "Cannot identify the current Android slot."; return 1 ;; esac
   bootdev="/dev/block/by-name/boot$slot"

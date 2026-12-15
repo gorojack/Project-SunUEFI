@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = linux-firmware-qcom
+
+[Action]
+Description = Restoring OnePlus-signed gen80000_zap.mbn for erhai...
+When = PostTransaction
+Exec = /usr/bin/install -Dm644 /usr/lib/firmware/qcom/sm8750/erhai/gen80000_zap.mbn /usr/lib/firmware/qcom/sm8750/gen80000_zap.mbn

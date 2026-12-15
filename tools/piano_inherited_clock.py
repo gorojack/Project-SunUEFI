@@ -33,6 +33,40 @@ CESTA_CLOCKS = (
 )
 
 
+PROFILES = {
+    'piano': {
+        'original_sha256': ORIGINAL_SHA256,
+        'derived_sha256': DERIVED_SHA256,
+        'patch_rva': PATCH_RVA,
+        'patch_target': 0xc540,
+        'auto_init_opcodes': AUTO_INIT_OPCODES,
+        'auto_init_targets': ((0xc5bc, 0xc1dc), (0xc62c, 0x9548), (0xc644, 0x9bc8)),
+        'cesta_names': (0x1657a, 0x16585, 0x1659c),
+        'pll_name_rva': 0x14159,
+        'dcd_check_rva': 0x46cc,
+        'dcd_enable_name_rva': 0x24dd2,
+        'dcd_disable_name_rva': 0x24ded,
+    },
+    'erhai': {
+        'original_sha256': '0227d590c000485326a60097c32059054fb9b720434b1641f915761d7168b3b8',
+        'derived_sha256': '7ddedc3def7f42f215e8e548d2595c55028b98466cf6080dbefbbedcc03381c5',
+        'patch_rva': 0xc764,
+        'patch_target': 0xc520,
+        'auto_init_opcodes': {
+            0xc594: '09604339', 0xc598: '89000036', 0xc59c: '08ffff97',
+            0xc5e4: 'a84e4039', 0xc5e8: '28021036',
+            0xc60c: 'c7f3ff97', 0xc624: '61f5ff97',
+        },
+        'auto_init_targets': ((0xc59c, 0xc1bc), (0xc60c, 0x9528), (0xc624, 0x9ba8)),
+        'cesta_names': (0x163aa, 0x163b5, 0x163cc),
+        'pll_name_rva': 0x13f89,
+        'dcd_check_rva': 0x46ac,
+        'dcd_enable_name_rva': 0x24c02,
+        'dcd_disable_name_rva': 0x24c1d,
+    },
+}
+
+
 def _sha(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -65,35 +99,40 @@ def _name_matches(data, name_rva, expected):
     return data[offset:offset + len(encoded)] == encoded
 
 
-def derive(original):
+def derive(original, device='piano'):
     """Return (derived_bytes, provenance), for product staging only."""
-    if not isinstance(original, bytes) or _sha(original) != ORIGINAL_SHA256:
+    if device not in PROFILES:
+        raise ValueError(f'Unsupported ClockDxe device profile: {device}')
+    profile = PROFILES[device]
+    patch_rva = profile['patch_rva']
+    if not isinstance(original, bytes) or _sha(original) != profile['original_sha256']:
         raise ValueError('Original ClockDxe SHA256 pin mismatch')
-    offset = _section_offset(original, PATCH_RVA, 4)
-    if offset != PATCH_RVA or original[offset - 4:offset + 8] != ORIGINAL_CONTEXT:
+    offset = _section_offset(original, patch_rva, 4)
+    if offset != patch_rva or original[offset - 4:offset + 8] != ORIGINAL_CONTEXT:
         raise ValueError('ClockDxe startup call context changed')
-    if _branch_target(struct.unpack_from('<I', original, offset)[0], PATCH_RVA) != 0xc540:
+    if _branch_target(struct.unpack_from('<I', original, offset)[0], patch_rva) != profile['patch_target']:
         raise ValueError('Startup branch no longer targets the audited CESTA pass')
-    for rva, instruction in AUTO_INIT_OPCODES.items():
+    for rva, instruction in profile['auto_init_opcodes'].items():
         instruction_offset = _section_offset(original, rva, 4)
         if original[instruction_offset:instruction_offset + 4] != bytes.fromhex(instruction):
             raise ValueError('Display automatic-initialization opcode guard changed')
-    for rva, target in ((0xc5bc, 0xc1dc), (0xc62c, 0x9548), (0xc644, 0x9bc8)):
+    for rva, target in profile['auto_init_targets']:
         if _branch_target(struct.unpack_from('<I', original, rva)[0], rva) != target:
             raise ValueError('Display automatic-initialization call target changed')
     if struct.unpack_from('<Q', original, 0x28388)[0] != DISPLAY_CESTA_RVA:
         raise ValueError('Display CESTA BSP instance changed')
     cesta_names = struct.unpack_from('<3Q', original, DISPLAY_CESTA_RVA)
-    if cesta_names != (0x1657a, 0x16585, 0x1659c) or not all(
+    if cesta_names != profile['cesta_names'] or not all(
             _name_matches(original, rva, name) for rva, name in zip(
                 cesta_names, ('disp_cesta', 'qcom,disp_cesta-pakala', '/soc/cesta@af27000'))):
         raise ValueError('Display CESTA descriptor names changed')
     cesta_flag = _section_offset(original, DISPLAY_CESTA_FLAG_RVA, 4)
     if cesta_flag != DISPLAY_CESTA_FLAG_RVA or struct.unpack_from('<I', original, cesta_flag)[0] != 1:
         raise ValueError('Display CESTA automatic-initialization flag changed')
+    pll_name_rva = profile['pll_name_rva']
     if (struct.unpack_from('<Q', original, 0x2fe28)[0] != DISPLAY_PLL_RVA or
-            struct.unpack_from('<Q', original, DISPLAY_PLL_RVA)[0] != 0x14159 or
-            not _name_matches(original, 0x14159, 'disp_cc_pll0')):
+            struct.unpack_from('<Q', original, DISPLAY_PLL_RVA)[0] != pll_name_rva or
+            not _name_matches(original, pll_name_rva, 'disp_cc_pll0')):
         raise ValueError('Display PLL BSP node/name changed')
     pll_flags = _section_offset(original, DISPLAY_PLL_FLAGS_RVA, 4)
     if pll_flags != DISPLAY_PLL_FLAGS_RVA or struct.unpack_from('<I', original, pll_flags)[0] != 0x04004000:
@@ -122,34 +161,35 @@ def derive(original):
     if tuple(clocks) != CESTA_CLOCKS:
         raise ValueError('CESTA retained-resource scope changed')
     dcd_control = _section_offset(original, DCD_STARTUP_CONTROL_RVA, 4)
+    dcd_check_rva = profile['dcd_check_rva']
     if (struct.unpack_from('<I', original, dcd_control)[0] != 1 or
-            original[0x46cc:0x46d4] != bytes.fromhex('08d14ab928070034') or
-            not _name_matches(original, 0x24dd2, 'ClockDCDEnableDependencies') or
-            not _name_matches(original, 0x24ded, 'ClockDCDDisableDependencies')):
+            original[dcd_check_rva:dcd_check_rva + 8] != bytes.fromhex('08d14ab928070034') or
+            not _name_matches(original, profile['dcd_enable_name_rva'], 'ClockDCDEnableDependencies') or
+            not _name_matches(original, profile['dcd_disable_name_rva'], 'ClockDCDDisableDependencies')):
         raise ValueError('DCD startup dependency branch changed')
     changed_data = bytearray(original)
     changed_data[offset:offset + 4] = REPLACEMENT_INSTRUCTION
     # This board switch gates only the DCD startup dependency enable/disable
-    # block at 46cc..47b4. Keep CPU/SCMI initialization and runtime APIs intact.
+    # block. Keep CPU/SCMI initialization and runtime APIs intact.
     struct.pack_into('<I', changed_data, dcd_control, 0)
     derived = bytes(changed_data)
     changed = [i for i, (old, new) in enumerate(zip(original, derived)) if old != new]
     expected_changes = list(range(offset, offset + 4)) + [dcd_control]
     if len(derived) != len(original) or changed != expected_changes:
         raise ValueError('Derivation changed bytes outside the five-byte startup deferral')
-    if _sha(derived) != DERIVED_SHA256:
+    if _sha(derived) != profile['derived_sha256']:
         raise ValueError('Derived ClockDxe SHA256 pin mismatch')
     if derived[protocol:protocol + PROTOCOL_BYTES] != before_table:
         raise ValueError('Derivation changed the protocol callback table')
     metadata = {
         'status': 'DERIVED_PRODUCT_STAGING_ONLY',
         'scope': 'DEFER_UNUSED_CESTA_AND_MEDIA_STARTUP',
-        'original_sha256': ORIGINAL_SHA256, 'derived_sha256': _sha(derived),
+        'original_sha256': profile['original_sha256'], 'derived_sha256': _sha(derived),
         'bytes': len(derived), 'hardware_verified': False,
-        'patch_rva': PATCH_RVA, 'patch_file_offset': offset,
+        'patch_rva': patch_rva, 'patch_file_offset': offset,
         'original_bytes_hex': ORIGINAL_INSTRUCTION.hex(),
         'replacement_bytes_hex': REPLACEMENT_INSTRUCTION.hex(),
-        'original_instruction': 'BL 0xc540', 'replacement_instruction': 'MOV w0,#0',
+        'original_instruction': f"BL {hex(profile['patch_target'])}", 'replacement_instruction': 'MOV w0,#0',
         'semantic_return': 'Zero result for the intentionally deferred startup pass, allowing CPU image initialization to continue. NOP would retain an unrelated x0 value.',
         'retained_clocks': [], 'retained_resource_count': 0,
         'deferred_temporary_clocks': clocks,

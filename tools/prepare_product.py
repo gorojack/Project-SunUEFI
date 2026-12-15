@@ -89,14 +89,14 @@ def simpleinit_boot_guid_header(root=ROOT):
             f'{{0x{first:08x},0x{second:04x},0x{third:04x},{{{tail}}}}};\n')
 
 
-def verify_display_mapping(root,target,record):
+def verify_display_mapping(root,target,record,device='piano'):
     if set(record)!={'candidate','compiled_into_product','hardware_verified','register_access_authorized'} or \
        record['compiled_into_product'] is not True or record['hardware_verified'] is not False or \
        record['register_access_authorized'] is not False:
         raise ValueError('Product display mapping binding or readiness metadata changed')
     memory=Path(target)/'Library/MemoryMapLib/MemoryMapLib.c'
     if memory.is_symlink()or not memory.is_file():raise ValueError('Product display mapping source missing or unowned')
-    return display_mapping.verify(root,unbind_memory_map(memory.read_text()),record['candidate'])
+    return display_mapping.verify(root,unbind_memory_map(memory.read_text()),record['candidate'],device=device)
 
 
 def observation_directory(root,family):
@@ -206,10 +206,27 @@ def verify_os_boot(root,app,record):
     return True
 
 
-def fix_product_low_heap(text,dtb):
+def fix_product_low_heap(text,dtb,device='piano'):
     """Cold product-only carveout correction; never retag live DXE allocations."""
     from plan_piano_dram import extract_dt
     dt=extract_dt(dtb)
+    if device=='erhai':
+        rows=[row for row in dt['fixed']if row['path']=='/reserved-memory/hwfence-shmem']
+        if len(rows)!=1 or (rows[0]['base'],rows[0]['end'])!=(0xD4E23000,0xD5100000) or not rows[0]['no_map']:
+            raise ValueError('Product low heap fixed owner changed: /reserved-memory/hwfence-shmem')
+        old='  {"DXE_Heap", 0xBE360000, 0x19CA0000, AddMem, 0, 0x703C07, 7, WRITE_BACK_XN},'
+        new='''  {"DXE_Heap", 0xBE360000, 0x16AC3000, AddMem, 0, 0x703C07, 7, WRITE_BACK_XN},
+  {"Piano_HWFence_Reserved", 0xD4E23000, 0x2DD000, HobOnlyNoCacheSetting, 5, 0x703C07, 0, WRITE_BACK_XN},
+  {"DXE_Heap_Upper", 0xD5100000, 0x2F00000, AddMem, 0, 0x703C07, 7, WRITE_BACK_XN},'''
+        if text.count(old)!=1:raise ValueError('Unexpected original erhai product DXE heap row')
+        text=text.replace(old,new)
+        old='  {"DBI_Dump", 0xB81C0000, 0x5770000, NoHob, 1, 0x2, 7, UNCACHED_UNBUFFERED_XN},'
+        if text.count(old)!=1:raise ValueError('Unexpected original DBI owner row')
+        text=text.replace(old,old.replace('0x2, 7,','0x2, 0,'))
+        return text,{'phase':'COLD_BOOT_ONLY','named_hob_arena':{'base':0xBE360000,'end':0xD4E23000},
+                     'upper_resource':{'base':0xD5100000,'end':0xD8000000},
+                     'excluded_from_phit_allocator_and_cpu_map':[[0xD4E23000,0xD5100000]],
+                     'other_native_cache_attributes_changed':False,'high_ddr_added':False}
     expected={'/reserved-memory/adspslpi_region@9ee00000':(0xB8200000,0xBD980000),
               '/reserved-memory/hwfence-shmem':(0xD4E23000,0xD5100000)}
     for path,bounds in expected.items():
@@ -285,6 +302,59 @@ def prepare_touch_firmware(root,app):
     return record
 
 
+def prepare_erhai_touch(root,app,board_dtb):
+    """Bind erhai NT36536 SPI touch wiring and firmware from the pinned board DTB."""
+    from compose_piano_dtb import read_fdt
+    tree=read_fdt(board_dtb)['tree']
+    spi_node='/soc/qcom,qupv3_1_geni_se@ac0000/spi@a90000'
+    touch_node=spi_node+'/nt36536@0'
+    if spi_node not in tree or touch_node not in tree:
+        raise ValueError('Erhai NT36536 SPI node missing from board DTB')
+    if tree[spi_node].get('reg')!=struct.pack('>II',0xa90000,0x4000):
+        raise ValueError('Erhai SPI touch controller register changed')
+    touch=tree[touch_node]
+    if (touch.get('compatible')!=b'novatek,nf_nt36536\0' or
+            struct.unpack('>I',touch['cs-gpio'][4:8])[0]!=51 or
+            struct.unpack('>I',touch['irq-gpio'][4:8])[0]!=162):
+        raise ValueError('Erhai NT36536 wiring changed')
+    max_x,max_y=struct.unpack('>II',touch['touchpanel,panel-coords'])
+    fw=touch['firmware-data-0']
+    digest=hashlib.sha256(fw).hexdigest()
+    expected_sha='3e3596895975b28459b1937ea35c819b96386b82cbdcc9c61592af8488db702b'
+    if len(fw)!=0x3f000 or digest!=expected_sha:
+        raise ValueError('Erhai NT36536 firmware changed from pinned DTB')
+    ilm_bin,ilm_sram,ilm_size=struct.unpack_from('<3I',fw,0)
+    dlm_bin,dlm_sram,dlm_size=struct.unpack_from('<3I',fw,12)
+    ilm_crc,dlm_crc=struct.unpack_from('<2I',fw,0x18)
+    c0_sram,c0_size,c0_bin,c0_crc=struct.unpack_from('<4I',fw,0xf0)
+    c1_sram,c1_size,c1_bin,c1_crc=struct.unpack_from('<4I',fw,0x1f0)
+    pid=struct.unpack_from('<H',fw,0x3d022)[0]
+    header=(
+        '// Generated from erhai board DTB NT36536 firmware-data-0, not tracked\n#pragma once\n'
+        '#define Y700_TOUCH_FRAME_BYTES 108U\n'
+        '#define Y700_TOUCH_EVENT 0x130900U\n'
+        f'#define Y700_TOUCH_FW_BYTES 0x{len(fw):x}U\n'
+        f'#define Y700_TOUCH_MAX_X {max_x}U\n'
+        f'#define Y700_TOUCH_MAX_Y {max_y}U\n'
+        f'#define Y700_TOUCH_PID 0x{pid:04x}U\n'
+        f'#define Y700_TOUCH_PART_ILM_SIZE 0x{ilm_size:06x}U\n'
+        f'#define Y700_TOUCH_PART_ILM_CRC  0x{ilm_crc:08x}U\n'
+        f'#define Y700_TOUCH_PART_DLM_SIZE 0x{dlm_size:06x}U\n'
+        f'#define Y700_TOUCH_PART_DLM_CRC  0x{dlm_crc:08x}U\n'
+        f'#define Y700_TOUCH_PART_C0_SRAM  0x{c0_sram:06x}U\n'
+        f'#define Y700_TOUCH_PART_C0_CRC   0x{c0_crc:08x}U\n'
+        f'#define Y700_TOUCH_PART_C1_SRAM  0x{c1_sram:06x}U\n'
+        f'#define Y700_TOUCH_PART_C1_CRC   0x{c1_crc:08x}U\n'
+        f'#define Y700_TOUCH_NODE "{spi_node}"\n'
+        'STATIC CONST UINT8 mY700TouchFirmware[]={\n'
+    )
+    header+=''.join(','.join(f'0x{b:02x}' for b in fw[i:i+24])+',\n' for i in range(0,len(fw),24))+'};\n'
+    (app/'Y700TouchConfig.h').write_text(header)
+    for name in ('Y700Touch.c','Y700Touch.h','Y700TouchDecode.h','Y700TouchFirmware.inc'):
+        shutil.copyfile(root/'uefi/platforms/y700Pkg'/name,app/name)
+    return {'source':'vendor/erhai/dtb/erhai.dtb','sha256':digest,'bytes':len(fw),'raw_max':[max_x,max_y]}
+
+
 def backend_status():
     # Integration/validation state is separate from the required enabled set.
     return {
@@ -320,10 +390,10 @@ def early_dxe_files(root):
     return tuple(folder/name for name in (*EARLY_DXE_NAMES,'provenance.json'))
 
 
-def stage_early_dxe(root):
-    folder=Path(root)/EARLY_DXE_SOURCE
+def stage_early_dxe(root,device='piano'):
+    folder=Path(root)/f'vendor/{device}/early-dxe/EnvDxeEnhanced'
     provenance=(folder/'provenance.json').read_bytes()
-    if hashlib.sha256(provenance).hexdigest()!=EARLY_DXE_PROVENANCE_SHA256:
+    if device=='piano' and hashlib.sha256(provenance).hexdigest()!=EARLY_DXE_PROVENANCE_SHA256:
         raise ValueError('EnvDxeEnhanced provenance SHA256 mismatch')
     record=json.loads(provenance);data={}
     for name in EARLY_DXE_NAMES:
@@ -335,21 +405,21 @@ def stage_early_dxe(root):
     vendor_inputs.validate_depex(data['EnvDxeEnhanced.depex'])
     # This APRIORI driver still runs through DXE dispatch with its original
     # DEPEX. It is separate from the thirteen runtime-loaded Foundation PEs.
-    target=Path(root)/'upstream/Mu-Silicium/Binaries/piano/Stage0/EnvDxeEnhanced'
+    target=Path(root)/f'upstream/Mu-Silicium/Binaries/{device}/Stage0/EnvDxeEnhanced'
     target.mkdir(parents=True,exist_ok=True)
     for name,raw in data.items():(target/name).write_bytes(raw)
 
 
-def native_modules(root,app,inputs=None):
-    stage_early_dxe(root)
+def native_modules(root,app,inputs=None,device='piano'):
+    stage_early_dxe(root,device)
     if NATIVE_NAMES!=vendor_inputs.NATIVE_NAMES:raise ValueError('Product native names differ from fixed vendor bundle')
-    catalog=(inputs if inputs is not None else vendor_inputs.load(root))['native_drivers']
+    catalog=(inputs if inputs is not None else vendor_inputs.load(root,device=device))['native_drivers']
     table=['typedef struct { CONST CHAR8 *Name; EFI_GUID Guid; CONST UINT8 *Depex; UINTN DepexBytes; } NATIVE_IMAGE;']
     ffs=[];identities={}
     for index,name in enumerate(NATIVE_NAMES):
         row=catalog[name];source=Path(row['pe_path'])
         if sha(source)!=row['pe_sha256']:raise ValueError('Native PE hash mismatch: '+name)
-        destination=root/'upstream/Mu-Silicium/Binaries/piano/ProductFoundation'/name
+        destination=root/f'upstream/Mu-Silicium/Binaries/{device}/ProductFoundation'/name
         destination.mkdir(parents=True,exist_ok=True)
         target=destination/(name+'.efi')
         retention=None
@@ -357,11 +427,11 @@ def native_modules(root,app,inputs=None):
             # Keep ABL's active display path while the same real provider serves
             # UFS/USB. Original capture stays immutable; expose the derivation.
             from piano_inherited_clock import derive
-            derived,retention=derive(source.read_bytes());target.write_bytes(derived)
+            derived,retention=derive(source.read_bytes(),device=device);target.write_bytes(derived)
         else:shutil.copyfile(source,target)
         dep=Path(row['depex_path']).read_bytes() if row['depex_path'] else b'\x06\x08'
         table.append(f'STATIC CONST UINT8 mDepex{index}[]={{'+','.join(hex(value) for value in dep)+'};')
-        ffs.append(f'  FILE FREEFORM = {row["file_guid"]} {{\n    SECTION PE32 = Binaries/piano/ProductFoundation/{name}/{name}.efi\n  }}')
+        ffs.append(f'  FILE FREEFORM = {row["file_guid"]} {{\n    SECTION PE32 = Binaries/{device}/ProductFoundation/{name}/{name}.efi\n  }}')
         identities[name]={'pe_sha256':sha(target),'depex_sha256':hashlib.sha256(dep).hexdigest(),'file_guid':row['file_guid']}
         if retention is not None:
             identities[name]['original_pe_sha256']=row['pe_sha256']
@@ -374,7 +444,12 @@ def native_modules(root,app,inputs=None):
     return '\n'.join(ffs)+'\n',identities
 
 
-def core_inf():
+def core_inf(device='piano'):
+    if device=='erhai':
+        touch_set={n for n in PRODUCT_COMPONENTS['touch-product'] if n.endswith('.c')}
+        comp_sources=tuple(n for n in COMPONENT_C_SOURCES if n not in touch_set)+('Y700Touch.c',)
+    else:
+        comp_sources=COMPONENT_C_SOURCES
     return '''[Defines]
   INF_VERSION = 0x00010005
   BASE_NAME = PianoProductCore
@@ -383,7 +458,7 @@ def core_inf():
   VERSION_STRING = 0.1
   ENTRY_POINT = PianoProductCoreEntry
 [Sources]
-'''+''.join('  '+name+'\n' for name in (*SOURCE_NAMES,*COMPONENT_C_SOURCES,*OS_BOOT_INF_SOURCES,*OBSERVATION_INF_SOURCES,*LATE_HANDOFF_INF_SOURCES))+'''[Packages]
+'''+''.join('  '+name+'\n' for name in (*SOURCE_NAMES,*comp_sources,*OS_BOOT_INF_SOURCES,*OBSERVATION_INF_SOURCES,*LATE_HANDOFF_INF_SOURCES))+'''[Packages]
   MdePkg/MdePkg.dec
   MdeModulePkg/MdeModulePkg.dec
   QcomPkg/QcomPkg.dec
@@ -456,10 +531,11 @@ def core_inf():
 '''
 
 
-def prepare(root=ROOT):
-    contract=validate(json.loads((root/'config/piano-product.json').read_text()))
-    inputs=vendor_inputs.load(root)
-    vendor_record=vendor_inputs.record(root,inputs)
+def prepare(root=ROOT,device='piano'):
+    pkg_name=f'{device}Product'
+    contract=validate(json.loads((root/f'config/{device}-product.json').read_text()))
+    inputs=vendor_inputs.load(root,device=device)
+    vendor_record=vendor_inputs.record(root,inputs,device=device)
     source=root/'uefi/core'
     missing=[name for name in SOURCE_NAMES if not core_source(name, root).is_file()]
     if missing:raise ValueError('Actual product core sources missing: '+', '.join(missing))
@@ -475,21 +551,26 @@ def prepare(root=ROOT):
     header,app_identity=digest_header(product_app/'SimpleInit.efi')
     raw=(product_app/'SimpleInit.efi').read_bytes()
     (product_app/'app-payload.bin').write_bytes(struct.pack('<16sIIQ32s',b'SUNUEFI-APPv1\0',1,64,len(raw),hashlib.sha256(raw).digest())+raw)
-    target=root/'uefi/platforms/pianoProductPkg'
+    target=root/f'uefi/platforms/{pkg_name}Pkg'
     if target.exists():shutil.rmtree(target)
-    shutil.copytree(root/'uefi/platforms/pianoProbePkg',target)
+    template_name='pianoProbe' if device=='piano' else 'erhai'
+    shutil.copytree(root/f'uefi/platforms/{template_name}Pkg',target)
     for path in target.rglob('*'):
         if path.is_file() and path.suffix in ('.c','.h','.inf','.dsc','.dec','.fdf','.py'):
-            path.write_text(path.read_text().replace('pianoProbe','pianoProduct'))
-    for suffix in ('dsc','dec','fdf'):(target/f'pianoProbe.{suffix}').rename(target/f'pianoProduct.{suffix}')
-    shutil.rmtree(target/'Library/Stage0BootManagerLib')
-    shutil.rmtree(target/'Library/RamLogSerialPortLib')
+            txt=path.read_text()
+            if device=='piano':txt=txt.replace('pianoProbe',pkg_name)
+            else:
+                txt=txt.replace('erhaiPkg',f'{pkg_name}Pkg').replace('erhai.fdf',f'{pkg_name}.fdf').replace('PLATFORM_NAME                  = erhai',f'PLATFORM_NAME                  = {pkg_name}')
+            path.write_text(txt)
+    for suffix in ('dsc','dec','fdf'):(target/f'{template_name}.{suffix}').rename(target/f'{pkg_name}.{suffix}')
+    shutil.rmtree(target/'Library/Stage0BootManagerLib',ignore_errors=True)
+    shutil.rmtree(target/'Library/RamLogSerialPortLib',ignore_errors=True)
     shutil.copytree(root/'uefi/components/product-support',target,dirs_exist_ok=True)
     shutil.copytree(root/'uefi/components/acpi',target/'AcpiTables')
     app=target/'Applications/ProductCore';app.mkdir(parents=True)
     for name in SOURCE_NAMES:shutil.copyfile(core_source(name, root),app/name)
     from compose_piano_dtb import read_fdt
-    nodes=read_fdt((root/vendor_inputs.XBL_DTB).read_bytes())['tree']
+    nodes=read_fdt(inputs['xbl_config_dtb'])['tree']
     tables=[props['table'] for path,props in nodes.items()
             if path.endswith('/usb0/ss_phy_cfg') and 'table' in props]
     if len(tables)!=1 or len(tables[0])%8:raise ValueError('Expected one Piano XBL USB3 PHY table')
@@ -516,9 +597,12 @@ def prepare(root=ROOT):
     shutil.copyfile(source/'Protocol/PianoRawPartitionWrite.h',
                     root/'upstream/Mu-Silicium/Mu_Basecore/MdePkg/Include/Protocol/PianoRawPartitionWrite.h')
     for component,names in PRODUCT_COMPONENTS.items():
+        if device=='erhai' and component=='touch-product':continue
         for name in names:shutil.copyfile(root/'uefi/components'/component/name,app/name)
+    if device=='erhai':
+        shutil.copyfile(root/'uefi/components/touch-product/PianoTouchService.h',app/'PianoTouchService.h')
     pogo_firmware=prepare_pogo_firmware(root,app)
-    touch_firmware=prepare_touch_firmware(root,app)
+    touch_firmware=prepare_erhai_touch(root,app,inputs['board_dtb']) if device=='erhai' else prepare_touch_firmware(root,app)
     shutil.copyfile(root/'uefi/components/nv/Include/Protocol/PianoNvFile.h',app/'Protocol/PianoNvFile.h')
     os_boot=prepare_os_boot(root,app)
     late_provider=stage_provider(root,app)
@@ -528,15 +612,21 @@ def prepare(root=ROOT):
     (app/'PianoProductSimpleInitDigest.h').write_text(header)
     (app/'PianoSimpleInitBootGuid.h').write_text(simpleinit_boot_guid_header(root))
     shutil.copyfile(root/'upstream/Mu-Silicium/Mu_Basecore/MdeModulePkg/Universal/Console/GraphicsConsoleDxe/PianoChineseGlyphs.h',app/'PianoChineseGlyphs.h')
-    (app/'ProductCore.inf').write_text(core_inf())
+    (app/'ProductCore.inf').write_text(core_inf(device=device))
     from firmware.prepare_ext4 import prepare as prepare_ext4
     ext4_library=prepare_ext4(root,target)
     verify_os_boot(root,app,os_boot)
     verify_observation_families(root,app,observation)
     verify_provider(root,app,late_provider)
-    native_fdf,native_id=native_modules(root,app,inputs)
+    native_fdf,native_id=native_modules(root,app,inputs,device=device)
     memory=target/'Library/MemoryMapLib/MemoryMapLib.c';text=memory.read_text()
-    text,low_memory_contract=fix_product_low_heap(text,inputs['board_dtb'])
+    if device=='erhai':
+        resv='  {"UEFI_RESV", 0xA7ED9000, 0x127000, AddMem, 0, 0x703C07, 4, WRITE_BACK_XN},'
+        if text.count(resv)!=1:raise ValueError('Unexpected erhai UEFI_RESV row')
+        text=text.replace(resv,
+            '  {"UEFI_RESV", 0xA7ED9000, 0x126000, AddMem, 0, 0x703C07, 4, WRITE_BACK_XN},\n'
+            '  {"BootHandoff", 0xA7FFF000, 0x1000, AddMem, 0, 0x703C07, 4, WRITE_BACK_XN},',1)
+    text,low_memory_contract=fix_product_low_heap(text,inputs['board_dtb'],device=device)
     anchor='  {"CRYPTO0_CRYPTO",'
     if text.count(anchor)!=1:raise ValueError('Unexpected product MMIO map anchor')
     text=text.replace(anchor,'  {"UFS_HCI", 0x1D84000, 0x3000, AddDev, 1, 0x400, 11, NS_DEVICE},\n'
@@ -546,14 +636,17 @@ def prepare(root=ROOT):
     if text.count(old)!=1:raise ValueError('Unexpected product ramoops map')
     text=text.replace(old,'  {"Piano_Ramoops", 0xA3500000, 0x400000, AddMem, 5, 0x703C07, 0, UNCACHED_UNBUFFERED_XN},\n'
         '  {"Display_Demura_Tail", 0xA3900000, 0x2880000, AddMem, 5, 0x703C07, 0, WRITE_THROUGH_XN},')
-    text,display_candidate=display_mapping.prepare(root,text)
+    text,display_candidate=display_mapping.prepare(root,text,device=device)
     display_contract={'candidate':display_candidate,'compiled_into_product':True,
                       'hardware_verified':False,'register_access_authorized':False}
     memory.write_text(text)
-    verify_display_mapping(root,target,display_contract)
-    dsc=target/'pianoProduct.dsc';text=dsc.read_text().replace('183A8587-C1F1-5FDD-8E2A-127FB6BD81A4','5E182CB1-63D4-44B5-AF6E-C23959625BA1')
-    text=text.replace('pianoProductPkg/Library/Stage0BootManagerLib/Stage0BootManagerLib.inf','pianoProductPkg/Library/ProductBootManagerLib/ProductBootManagerLib.inf')
-    text=text.replace('pianoProductPkg/Library/RamLogSerialPortLib/FrameBufferSerialPortLib.inf','pianoProductPkg/Library/RamOnlySerialPortLib/RamOnlySerialPortLib.inf')
+    verify_display_mapping(root,target,display_contract,device=device)
+    dsc=target/f'{pkg_name}.dsc';text=dsc.read_text().replace('183A8587-C1F1-5FDD-8E2A-127FB6BD81A4','5E182CB1-63D4-44B5-AF6E-C23959625BA1').replace('FFAAEA90-6A4C-5DD6-8B7C-49A504444594','9A2D4F11-3E7B-4C9A-8D12-6F0B3A7E9C21')
+    text=text.replace(f'{pkg_name}Pkg/Library/Stage0BootManagerLib/Stage0BootManagerLib.inf',f'{pkg_name}Pkg/Library/ProductBootManagerLib/ProductBootManagerLib.inf')
+    if device=='piano':
+        text=text.replace('pianoProductPkg/Library/RamLogSerialPortLib/FrameBufferSerialPortLib.inf','pianoProductPkg/Library/RamOnlySerialPortLib/RamOnlySerialPortLib.inf')
+    else:
+        text=text.replace('[LibraryClasses]\n','[LibraryClasses]\n  SerialPortLib|erhaiProductPkg/Library/RamOnlySerialPortLib/RamOnlySerialPortLib.inf\n',1)
     text=text.replace('# Stage 0: no persistent variables, storage, capsules or OS boot.','# Single product integration candidate; unfinished backends reported explicitly.')
     text+='''
 [LibraryClasses.common.DXE_CORE, LibraryClasses.common.DXE_DRIVER, LibraryClasses.common.UEFI_DRIVER, LibraryClasses.common.UEFI_APPLICATION]
@@ -561,7 +654,7 @@ def prepare(root=ROOT):
 [LibraryClasses.common.DXE_CORE]
   PianoProductExitLib|MdePkg/Library/PianoProductExitLib/PianoProductExitLib.inf
 [LibraryClasses]
-  RealTimeClockLib|pianoProductPkg/Library/UnsupportedRealTimeClockLib/UnsupportedRealTimeClockLib.inf
+  RealTimeClockLib|'''+pkg_name+'''Pkg/Library/UnsupportedRealTimeClockLib/UnsupportedRealTimeClockLib.inf
   BootLogoLib|MdeModulePkg/Library/BootLogoLib/BootLogoLib.inf
   ShellLib|ShellPkg/Library/UefiShellLib/UefiShellLib.inf
   ShellCommandLib|ShellPkg/Library/UefiShellCommandLib/UefiShellCommandLib.inf
@@ -577,10 +670,10 @@ def prepare(root=ROOT):
   MdeModulePkg/Logo/LogoDxe.inf
   MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
   MdeModulePkg/Bus/Usb/UsbMouseDxe/UsbMouseDxe.inf
-  pianoProductPkg/Drivers/PianoGopDxe/PianoGopDxe.inf
-  pianoProductPkg/Applications/ProductCore/ProductCore.inf {
+  '''+pkg_name+'''Pkg/Drivers/PianoGopDxe/PianoGopDxe.inf
+  '''+pkg_name+'''Pkg/Applications/ProductCore/ProductCore.inf {
     <LibraryClasses>
-      NULL|'''+ext4_library+'''
+      NULL|'''+ext4_library.replace('pianoProductPkg',f'{pkg_name}Pkg')+'''
       BaseCryptLib|OpensslPkg/Library/BaseCryptLib/BaseCryptLib.inf
       OpensslLib|OpensslPkg/Library/OpensslLib/OpensslLib.inf
       IntrinsicLib|CryptoPkg/Library/IntrinsicLib/IntrinsicLib.inf
@@ -599,31 +692,47 @@ def prepare(root=ROOT):
       NULL|ShellPkg/Library/UefiShellInstall1CommandsLib/UefiShellInstall1CommandsLib.inf
   }
 '''
-    text+='  pianoProductPkg/'+SIMPLEINIT_BOOT_MODULE+'\n'
-    text+='  '+ACPI_TABLES+'\n'
+    text+=f'  {pkg_name}Pkg/{SIMPLEINIT_BOOT_MODULE}\n'
+    text+='  '+ACPI_TABLES.replace('pianoProductPkg',f'{pkg_name}Pkg')+'\n'
     text+=SETUP_DSC_ADDITIONS
     # All service flags bind actual product implementations; diagnostics are
     # not dispatched. FETCH enables the shared live SMMU storage guard.
     display_test=os.environ.get('SUNUEFI_DISPLAY_DIAGNOSTIC','0')
     if display_test not in ('0','1','2'):raise ValueError('SUNUEFI_DISPLAY_DIAGNOSTIC must be 0, 1 or 2')
-    flags=PRODUCT_FLAGS+('PIANO_PRODUCT_DISPLAY_TEST='+display_test,)
+    device_flags=() if device=='piano' else (
+        'PIANO_DISPLAY_WIDTH=3392',
+        'PIANO_DISPLAY_HEIGHT=2400',
+        'SUNUEFI_INIT_RAMOOPS=1',
+        'SUNUEFI_VOLUME_UP_RESIN=1',
+        'SUNUEFI_TOUCH_NT36536=1',
+        'SUNUEFI_DTB_COMPATIBLE=\\"oneplus,erhai\\"',
+        'SUNUEFI_DEVICE_NAME=\\"erhai\\"',
+        'SUNUEFI_FASTBOOT_PRODUCT=\\"erhai-sunuefi\\"',
+        'SUNUEFI_FASTBOOT_SERIAL=\\"SunUEFI-erhai\\"',
+        'SUNUEFI_SPLASH_DEVICE_ERHAI=1',
+    )
+    flags=PRODUCT_FLAGS+('PIANO_PRODUCT_DISPLAY_TEST='+display_test,)+device_flags
     text+='\n[BuildOptions]\n  GCC:*_CLANGPDB_AARCH64_CC_FLAGS = '+ ' '.join('-D'+flag for flag in flags)+'\n'
     dsc.write_text(text)
-    fdf=target/'pianoProduct.fdf';text=fdf.read_text().replace('# Host-only stage-0 diagnostic; NOT hardware validated.','# Single PianoUEFI product integration candidate; INCOMPLETE_NOT_RELEASE.')
-    text=text.replace('SiliciumPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf','pianoProductPkg/Drivers/PianoGopDxe/PianoGopDxe.inf')
+    fdf=target/f'{pkg_name}.fdf';text=fdf.read_text().replace('# Host-only stage-0 diagnostic; NOT hardware validated.',f'# Single {pkg_name}UEFI product integration candidate; INCOMPLETE_NOT_RELEASE.')
+    if device=='erhai':
+        for mod in ('ShmBridgeDxeLA','ScmDxeCompat','TzDxeLA','ChipInfo','PlatformInfoDxeDriver','DALSys','HWIODxeDriver','HALIOMMU','SmemDxe'):
+            text=text.replace(f'    INF Binaries/erhai/Stage0/{mod}/{mod}.inf\n','')
+            text=text.replace(f'  INF Binaries/erhai/Stage0/{mod}/{mod}.inf\n','')
+    text=text.replace('SiliciumPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf',f'{pkg_name}Pkg/Drivers/PianoGopDxe/PianoGopDxe.inf')
     modules=DISK_MODULES+HOST_MODULES+ACPI_MODULES+SETUP_FV_MODULES+(
-        BOOT_PICKER_MODULE,'pianoProductPkg/'+SIMPLEINIT_BOOT_MODULE,'MdeModulePkg/Logo/LogoDxe.inf',
-        'ShellPkg/Application/Shell/Shell.inf','pianoProductPkg/Applications/ProductCore/ProductCore.inf')
+        BOOT_PICKER_MODULE,f'{pkg_name}Pkg/{SIMPLEINIT_BOOT_MODULE}','MdeModulePkg/Logo/LogoDxe.inf',
+        'ShellPkg/Application/Shell/Shell.inf',f'{pkg_name}Pkg/Applications/ProductCore/ProductCore.inf')
     text=text.replace('!include SiliciumPkg/Common.fdf.inc',''.join('  INF '+module+'\n' for module in modules)+
-        '  INF RuleOverride = ACPITABLE '+ACPI_TABLES+'\n'+native_fdf+'\n!include SiliciumPkg/Common.fdf.inc')
+        '  INF RuleOverride = ACPITABLE '+ACPI_TABLES.replace('pianoProductPkg',f'{pkg_name}Pkg')+'\n'+native_fdf+'\n!include SiliciumPkg/Common.fdf.inc')
     fdf.write_text(text)
     early_memory=prepare_early_memory(root,target)
     verify_early_memory(root,target,early_memory)
-    staged=root/'upstream/Mu-Silicium/Platforms/Xiaomi/pianoProductPkg'
+    staged=root/f'upstream/Mu-Silicium/Platforms/Xiaomi/{pkg_name}Pkg'
     if staged.exists():shutil.rmtree(staged)
     shutil.copytree(target,staged)
     verify_early_memory(root,staged,early_memory)
-    verify_display_mapping(root,staged,display_contract)
+    verify_display_mapping(root,staged,display_contract,device=device)
     verify_os_boot(root,staged/'Applications/ProductCore',os_boot)
     verify_observation_families(root,staged/'Applications/ProductCore',observation)
     verify_provider(root,staged/'Applications/ProductCore',late_provider)
@@ -641,14 +750,16 @@ def prepare(root=ROOT):
       'platform_files':{str(path.relative_to(target)):sha(path)for path in sorted(target.rglob('*'))if path.is_file()},
       'device_boot_performed':False,'permanent_storage_writes':False}
     out=root/'build/product';out.mkdir(parents=True,exist_ok=True)
-    if vendor_inputs.record(root)!=vendor_record:raise ValueError('Vendor inputs changed during product preparation')
+    if vendor_inputs.record(root,device=device)!=vendor_record:raise ValueError('Vendor inputs changed during product preparation')
     (out/'prepared-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     return manifest
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.parse_args()
-    result=prepare();print(json.dumps({'status':result['status'],'artifact':result['artifact'],'sources':len(result['sources']),'diagnostic_reboot_timer':False},indent=2))
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--device',choices=('piano','erhai'),default='piano')
+    args=parser.parse_args()
+    result=prepare(device=args.device);print(json.dumps({'status':result['status'],'artifact':result['artifact'],'sources':len(result['sources']),'diagnostic_reboot_timer':False},indent=2))
 
 
 if __name__=='__main__':main()

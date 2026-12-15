@@ -73,8 +73,14 @@ STATIC EFI_STATUS Metadata(PIANO_FB_MAPPING_ALIVE Alive,PIANO_FB_MAPPING_SNAPSHO
   R->Base=G->Mode->FrameBufferBase;R->Bytes=G->Mode->FrameBufferSize;
   R->Width=G->Mode->Info->HorizontalResolution;R->Height=G->Mode->Info->VerticalResolution;
   R->Stride=G->Mode->Info->PixelsPerScanLine;R->Format=(UINT32)G->Mode->Info->PixelFormat;
+#ifndef PIANO_DISPLAY_WIDTH
+#define PIANO_DISPLAY_WIDTH 3200U
+#endif
+#ifndef PIANO_DISPLAY_HEIGHT
+#define PIANO_DISPLAY_HEIGHT 2136U
+#endif
   return R->Base==PIANO_FB_MAPPING_BASE&&R->Bytes==PIANO_FB_MAPPING_BYTES&&
-    R->Width==3200&&R->Height==2136&&R->Stride==3200&&R->Format==PixelBlueGreenRedReserved8BitPerColor?EFI_SUCCESS:EFI_SECURITY_VIOLATION;
+    R->Width==PIANO_DISPLAY_WIDTH&&R->Height==PIANO_DISPLAY_HEIGHT&&R->Stride==PIANO_DISPLAY_WIDTH&&R->Format==PixelBlueGreenRedReserved8BitPerColor?EFI_SUCCESS:EFI_SECURITY_VIOLATION;
 }
 STATIC VOID Emit(CONST PIANO_FB_MAPPING_SNAPSHOT *S){
   DEBUG((DEBUG_WARN,"PIANO_FB_MAP phase=%a status=%r rounds=%u samples=%u coherent=%u lost=%u no_target_load=1 whole_range_ready=0\n",

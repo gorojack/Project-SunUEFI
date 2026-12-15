@@ -117,7 +117,8 @@ def build(args):
     if not re.fullmatch(r'[0-9A-Za-z.+_-]+', version):
         raise ValueError('Module version is not a safe artifact filename')
     work, artifacts = args.work.resolve(), args.output.resolve()
-    output = artifacts / ('SunUEFI-Piano-' + version + '.zip')
+    zip_prefix = 'SunUEFI-Erhai-' if args.device == 'erhai' else 'SunUEFI-Piano-'
+    output = artifacts / (zip_prefix + version + '.zip')
     work.mkdir(parents=True, exist_ok=True)
     (work / '.incomplete').write_text('Android module build has not completed.\n')
     artifacts.mkdir(parents=True, exist_ok=True)
@@ -140,7 +141,7 @@ def build(args):
     selector_dir = work / 'selector'
     if selector_dir.exists():
         shutil.rmtree(selector_dir)
-    selector = trampoline.selector_only(selector_dir)
+    selector = trampoline.selector_only(selector_dir, device=args.device)
     payload_dir = work / 'payloads'
     payload_dir.mkdir(exist_ok=True)
     for name, data in payloads.items():
@@ -213,6 +214,7 @@ def build(args):
 def parser():
     result = argparse.ArgumentParser(description=__doc__)
     result.add_argument('--product', type=Path, default=ROOT / 'artifacts/product')
+    result.add_argument('--device', choices=('piano', 'erhai'), default='piano')
     result.add_argument('--work', type=Path, default=ROOT / 'build/android-product-module')
     result.add_argument('--output', type=Path, default=ROOT / 'artifacts/android')
     result.add_argument('--sysroot', type=Path, help='Existing ARM64 libc/GCC/uuid/blkid development sysroot')

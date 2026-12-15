@@ -1,0 +1,53 @@
+#!/bin/sh
+set -eu
+CONFIG=/sys/kernel/config
+G=$CONFIG/usb_gadget/erhai-usb-ncm
+
+if ! awk "\$2==\"$CONFIG\" && \$3==\"configfs\" {found=1} END {exit !found}" /proc/mounts; then
+  mkdir -p "$CONFIG"
+  mount -t configfs none "$CONFIG"
+fi
+
+UDC=""
+for _ in $(seq 1 20); do
+  for node in /sys/class/udc/*; do
+    [ -e "$node" ] || continue
+    UDC=${node##*/}
+    break
+  done
+  [ -n "$UDC" ] && break
+  sleep 0.5
+done
+[ -n "$UDC" ] || { echo "erhai-usb-ncm: no UDC found" >&2; exit 1; }
+
+mkdir -p "$G/strings/0x409" "$G/configs/c.1/strings/0x409" "$G/functions/ncm.usb0" "$G/functions/acm.usb0"
+echo 0x1d6b > "$G/idVendor"
+echo 0x0104 > "$G/idProduct"
+echo "erhai-usb-ncm" > "$G/strings/0x409/serialnumber"
+echo "OnePlus" > "$G/strings/0x409/manufacturer"
+echo "Pad 2 Pro (SunUEFI)" > "$G/strings/0x409/product"
+echo "NCM+ACM" > "$G/configs/c.1/strings/0x409/configuration"
+echo "02:00:00:00:00:02" > "$G/functions/ncm.usb0/dev_addr"
+echo "02:00:00:00:00:01" > "$G/functions/ncm.usb0/host_addr"
+
+ln -sf "$G/functions/ncm.usb0" "$G/configs/c.1/ncm.usb0"
+ln -sf "$G/functions/acm.usb0" "$G/configs/c.1/acm.usb0"
+echo "$UDC" > "$G/UDC"
+
+IFACE=""
+for _ in $(seq 1 20); do
+  if [ -r "$G/functions/ncm.usb0/ifname" ]; then
+    IFACE=$(tr -d "\000\r\n" < "$G/functions/ncm.usb0/ifname")
+  fi
+  if [ -n "$IFACE" ] && ip link show "$IFACE" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.25
+done
+
+if [ -n "$IFACE" ]; then
+  ip link set "$IFACE" up
+  ip addr replace 192.168.77.1/30 dev "$IFACE"
+fi
+
+for p in /sys/bus/platform/devices/*usb*/power/control /sys/class/udc/*/device/power/control; do [ -w "$p" ] && echo on > "$p" || true; done

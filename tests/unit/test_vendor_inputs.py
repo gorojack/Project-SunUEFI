@@ -39,6 +39,23 @@ class VendorInputsTests(unittest.TestCase):
         self.assertNotEqual(clock, derived)
         self.assertTrue(record)
 
+    def test_erhai_bundle_is_fixed_and_complete(self):
+        bundle = vendor.load(ROOT, 'erhai')
+        spec = vendor.DEVICE_INPUTS['erhai']
+        self.assertEqual(bundle['manifest']['target']['device'], 'erhai')
+        self.assertEqual(set(bundle['native_drivers']), set(vendor.NATIVE_NAMES))
+        self.assertEqual(len(bundle['paths']), 34)
+        self.assertEqual(vendor.sha(bundle['board_dtb']), spec['board_dtb_sha256'])
+        self.assertEqual(vendor.sha(bundle['xbl_config_dtb']), spec['xbl_dtb_sha256'])
+        self.assertEqual(bundle['manifest']['board_dtb']['source_sha256'], spec['board_source_sha256'])
+
+    def test_erhai_stage0_bundle_is_fixed(self):
+        bundle = vendor.load_stage0(ROOT, 'erhai')
+        self.assertEqual(set(bundle['modules']), set(vendor.STAGE0_INPUTS['erhai']['names']))
+        self.assertEqual(len(bundle['modules']), 10)
+        for name, row in bundle['modules'].items():
+            self.assertEqual(vendor.sha((bundle['base'] / row['pe']).read_bytes()), row['pe_sha256'], name)
+
     def test_only_native_firmware_and_dtbs_are_sufficient_inputs(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

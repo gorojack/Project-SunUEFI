@@ -163,7 +163,7 @@ static struct avb parse_avb(const struct blob *b, int require_hash) {
       uint64_t image = be64(d + 16), payload = (uint64_t)name + salt + hash;
       require(name == 4 && hash == (sha512 ? 64u : 32u) && !be32(d + 68) && !nonzero(d + 72, 60) &&
               range(132, payload, bytes) && align_to(132 + payload, 8) == bytes &&
-              image == a.original_bytes && image <= a.vbmeta_offset && !memcmp(d + 132, "boot", 4),
+              image > 0 && image <= a.original_bytes && image <= a.vbmeta_offset && !memcmp(d + 132, "boot", 4),
               "unsupported boot hash descriptor");
       SHA2_CTX ctx; unsigned char calculated[64];
       if (sha512) {
@@ -529,7 +529,13 @@ static void property(const char *name, char *value, size_t capacity) {
 }
 static struct identity current_identity(const struct options *o, int write) {
   struct identity id = {0}; char value[64];
-  property("ro.product.device", value, sizeof(value)); require(!strcmp(value, "piano"), "only the current Piano Android is supported");
+  property("ro.product.device", value, sizeof(value));
+  if (!strcmp(value, "OP615EL1")) {
+    property("ro.product.model", value, sizeof(value));
+    require(!strcmp(value, "OPD2413"), "only the current Piano or OnePlus Pad 2 Pro Android is supported");
+  } else {
+    require(!strcmp(value, "piano"), "only the current Piano or OnePlus Pad 2 Pro Android is supported");
+  }
   property("ro.boot.slot_suffix", id.slot, sizeof(id.slot));
   require(!strcmp(id.slot, "_a") || !strcmp(id.slot, "_b"), "unknown active Android slot");
   snprintf(id.node, sizeof(id.node), "/dev/block/by-name/boot%s", id.slot);

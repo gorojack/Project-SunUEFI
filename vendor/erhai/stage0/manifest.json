@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "target": {
+    "device": "erhai"
+  },
+  "modules": {
+    "EnvDxeEnhanced": {
+      "file_guid": "90a49afd-422f-08ae-9611-e788d3804845",
+      "pe": "EnvDxeEnhanced.efi",
+      "depex": "EnvDxeEnhanced.depex",
+      "pe_sha256": "d110a01f8615f92e899ad35e6922ae31fd23bcce04b8ac423778d189c29d820d",
+      "depex_sha256": "557c754d26e2667287367a856ea5fcd584f35ab796d24a6a875d1648a4637d23"
+    },
+    "ShmBridgeDxeLA": {
+      "file_guid": "41ebb6a6-2c19-4c02-841d-848ce004a282",
+      "pe": "ShmBridgeDxeLA.efi",
+      "depex": null,
+      "pe_sha256": "d7e6b4d2d20f71e3830f12995f41555fe686d8c7c03f6ebec428ca83798cb8ec",
+      "depex_sha256": null
+    },
+    "ScmDxeCompat": {
+      "file_guid": "4b4973ee-401b-4f36-a6a9-533dfccdfc33",
+      "pe": "ScmDxeCompat.efi",
+      "depex": null,
+      "pe_sha256": "75a1b163d6a0d9bdea480e2bb9c0972a045ab4f882e5b0c02a213e9972f21415",
+      "depex_sha256": null
+    },
+    "TzDxeLA": {
+      "file_guid": "cf6dfc66-14ab-4e13-84db-9c02912d1404",
+      "pe": "TzDxeLA.efi",
+      "depex": null,
+      "pe_sha256": "d24462dff8a41c00f93894b6fed8d67cac717e3c30c40963683af8b630ff1af2",
+      "depex_sha256": null
+    },
+    "ChipInfo": {
+      "file_guid": "10e193df-9966-44e7-b17c-59dd831e20fc",
+      "pe": "ChipInfo.efi",
+      "depex": "ChipInfo.depex",
+      "pe_sha256": "66d9e7b91986375e16a8e0b46168c870c45c8a557bda56128e3374c505943a5b",
+      "depex_sha256": "5a2204901e9095761d883230974b7d3265bb85eb6eecfd02550ce4d17ec61802"
+    },
+    "PlatformInfoDxeDriver": {
+      "file_guid": "b105211b-bbbd-4add-a3b0-d1cf4a52154c",
+      "pe": "PlatformInfoDxeDriver.efi",
+      "depex": "PlatformInfoDxeDriver.depex",
+      "pe_sha256": "8753ffb6fbe195abc25f870b8a3e9972535ceeb441d48893d1a2c0609a36897f",
+      "depex_sha256": "51e48aff95a5c61299f0c6b7550d1e2348078025c313f63c206f4d6f5cf36477"
+    },
+    "DALSys": {
+      "file_guid": "8e9bd160-b184-11df-94e2-0800200c9a66",
+      "pe": "DALSys.efi",
+      "depex": "DALSys.depex",
+      "pe_sha256": "c8c3104002ee73964b798b42a0c990b0c5b83463b1f2626f49d3cbe5ef90881d",
+      "depex_sha256": "445084b65f55991565be20b692e489f28006a91c3d0a050eae2a8eebdf12f563"
+    },
+    "HWIODxeDriver": {
+      "file_guid": "af9763a2-033b-4109-8e17-56a98d380c92",
+      "pe": "HWIODxeDriver.efi",
+      "depex": "HWIODxeDriver.depex",
+      "pe_sha256": "76509c6e1fa064cd854a527f14cf546c91b4fb3a0bdbd23f99852454c7752022",
+      "depex_sha256": "51e48aff95a5c61299f0c6b7550d1e2348078025c313f63c206f4d6f5cf36477"
+    },
+    "HALIOMMU": {
+      "file_guid": "9a00771f-36d4-4dd5-8916-c48ed9b16b86",
+      "pe": "HALIOMMU.efi",
+      "depex": "HALIOMMU.depex",
+      "pe_sha256": "9c8618dd86714aa816256a1fcc4f18d6e84e9688748314304b1f20c273ad8510",
+      "depex_sha256": "8d212b55931b8b7178a06d7d5ff305306299accdbd845743b3c58bdf2e62a45f"
+    },
+    "SmemDxe": {
+      "file_guid": "f541d663-4a48-40aa-aabf-ff158ccae34c",
+      "pe": "SmemDxe.efi",
+      "depex": "SmemDxe.depex",
+      "pe_sha256": "5e66b93ae5a62b7b9b8e27930aa2a14309cb352a036b22557bab80e182952b1e",
+      "depex_sha256": "557c754d26e2667287367a856ea5fcd584f35ab796d24a6a875d1648a4637d23"
+    }
+  }
+}

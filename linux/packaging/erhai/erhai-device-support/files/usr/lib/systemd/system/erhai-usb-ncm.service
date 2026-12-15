@@ -1,0 +1,12 @@
+[Unit]
+Description=OnePlus Pad 2 Pro USB NCM+ACM Gadget
+After=local-fs.target systemd-udevd.service
+Before=network.target sshd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/erhai-usb-ncm
+
+[Install]
+WantedBy=multi-user.target

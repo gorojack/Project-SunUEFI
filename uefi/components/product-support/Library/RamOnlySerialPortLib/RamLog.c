@@ -21,8 +21,18 @@ VOID RamLogWrite (IN CONST UINT8 *Buffer, IN UINTN Length)
   UINTN First;
   BOOLEAN Interrupts;
   if (Buffer == NULL || Length == 0) { return; }
-  // Refuse a mismatched layout instead of initializing or erasing existing RAM.
-  if (Ring->Signature != 0x43474244 || Ring->Start >= Capacity || Ring->Size > Capacity) { return; }
+  // Refuse a mismatched layout instead of initializing or erasing existing RAM
+  // unless the platform explicitly opts into initializing its reserved region.
+  if (Ring->Signature != 0x43474244 || Ring->Start >= Capacity || Ring->Size > Capacity) {
+#ifdef SUNUEFI_INIT_RAMOOPS
+    Ring->Signature = 0x43474244;
+    Ring->Start = 0;
+    Ring->Size = 0;
+    WriteBackInvalidateDataCacheRange (Ring, 12);
+#else
+    return;
+#endif
+  }
   if (Length > Capacity) { Buffer += Length - Capacity; Length = Capacity; }
   Interrupts = ArmGetInterruptState ();
   if (Interrupts) { ArmDisableInterrupts (); }

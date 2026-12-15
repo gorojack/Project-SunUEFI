@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tarfile
 from urllib.parse import urlsplit
-from build_chroot import guest_command, pacman_build_config, stop_helpers
+from build_chroot import arch_mirror_url, guest_command, pacman_build_config, stop_helpers
 from build_piano_ram_bootstrap import guest_resolve
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -114,6 +114,8 @@ def plan(args, root=ROOT):
     result['steps'] = ['authenticate/import the selected ARM64 base', 'check target package candidates then install the desktop',
                        'remove generic distro kernels; install only matching BSP/config/compiled packages when supplied',
                        'apply desktop defaults, lock factory passwords, clear generated identities, record actual packages/metadata']
+    if getattr(args, 'pacman_mirror', None):
+        result['pacman_build_mirror'] = arch_mirror_url(args.pacman_mirror)
     return result
 
 
@@ -203,8 +205,6 @@ def configure_desktop(root, result, guest, optional):
         path.write_text(text); profile = inside(root, root / 'etc/dconf/profile/user'); profile.parent.mkdir(parents=True, exist_ok=True)
         profile.write_text('user-db:user\nsystem-db:local\n'); guest(['dconf', 'update'])
     elif desktop == 'kde':
-        path = skeleton / '.config/plasma-workspace/env/sunuefi-scale.sh'; path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f'export QT_SCALE_FACTOR="${{QT_SCALE_FACTOR:-{scale / 100:g}}}"\n')
         entry = root / 'usr/share/applications/com.github.maliit.keyboard.desktop'
         if 'maliit-keyboard' in optional and entry.is_file():
             path = skeleton / '.config/kwinrc'; path.write_text('[Wayland]\nInputMethod=/usr/share/applications/com.github.maliit.keyboard.desktop\n')
@@ -380,7 +380,7 @@ def parser():
     value.add_argument('--distro', choices=['debian', 'ubuntu', 'arch', 'deepin'], required=True)
     value.add_argument('--desktop', choices=['gnome', 'kde', 'dde', 'denial'], required=True)
     for name in ('output', 'base-file', 'base-keyring', 'keyring', 'sources-list', 'bsp'): value.add_argument('--' + name, type=Path)
-    for name in ('suite', 'base-url', 'base-sha256', 'base-signature-url', 'base-keyring-sha256'): value.add_argument('--' + name)
+    for name in ('suite', 'base-url', 'base-sha256', 'base-signature-url', 'base-keyring-sha256', 'pacman-mirror'): value.add_argument('--' + name)
     value.add_argument('--layer', action='append', type=Path, default=[]); value.add_argument('--scale-percent', type=int, default=200)
     mode = value.add_mutually_exclusive_group(required=True); mode.add_argument('--plan', action='store_true'); mode.add_argument('--execute', action='store_true')
     value.add_argument('--worker', action='store_true', help=argparse.SUPPRESS); return value

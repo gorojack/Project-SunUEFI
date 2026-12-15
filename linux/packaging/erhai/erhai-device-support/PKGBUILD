@@ -1,0 +1,25 @@
+# Maintainer: Project-SunUEFI
+pkgname=erhai-device-support
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Hardware bringup scripts, systemd units, UCM2 audio and udev rules for OnePlus Pad 2 Pro (erhai)'
+arch=('aarch64')
+license=('GPL-2.0-only')
+depends=(
+  'alsa-ucm-conf'
+  'bluez'
+  'erhai-firmware'
+  'iio-sensor-proxy'
+  'networkmanager'
+  'openssh'
+  'pipewire-audio'
+  'pipewire-pulse'
+  'wireless-regdb'
+)
+options=('!strip')
+install=erhai-device-support.install
+
+package() {
+  cp -r --preserve=mode,links,timestamps "${startdir}/files/"* "${pkgdir}/"
+  chmod 755 "${pkgdir}/usr/local/sbin/"* "${pkgdir}/usr/sbin/"*
+}

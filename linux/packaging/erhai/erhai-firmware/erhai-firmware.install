@@ -1,0 +1,14 @@
+_install_zap() {
+  if [ -f /usr/lib/firmware/qcom/sm8750/erhai/gen80000_zap.mbn ]; then
+    install -Dm644 /usr/lib/firmware/qcom/sm8750/erhai/gen80000_zap.mbn \
+      /usr/lib/firmware/qcom/sm8750/gen80000_zap.mbn
+  fi
+}
+
+post_install() {
+  _install_zap
+}
+
+post_upgrade() {
+  _install_zap
+}

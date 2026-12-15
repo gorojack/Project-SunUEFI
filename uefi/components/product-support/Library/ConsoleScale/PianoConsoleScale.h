@@ -58,9 +58,15 @@ STATIC EFI_STATUS EFIAPI PianoConsoleBlt(EFI_GRAPHICS_OUTPUT_PROTOCOL *This,
   }
   FreePool(Scaled);return Status;
 }
+#ifndef PIANO_DISPLAY_WIDTH
+#define PIANO_DISPLAY_WIDTH 3200U
+#endif
+#ifndef PIANO_DISPLAY_HEIGHT
+#define PIANO_DISPLAY_HEIGHT 2136U
+#endif
 STATIC EFI_STATUS PianoConsoleAttach(GRAPHICS_CONSOLE_DEV *Private,UINT32 *Width,UINT32 *Height){
   EFI_GRAPHICS_OUTPUT_PROTOCOL *Physical=Private->GraphicsOutput;
-  if(!Physical||*Width!=3200||*Height!=2136)return EFI_SUCCESS;
+  if(!Physical||*Width!=PIANO_DISPLAY_WIDTH||*Height!=PIANO_DISPLAY_HEIGHT)return EFI_SUCCESS;
   PIANO_CONSOLE_SURFACE *S=AllocateZeroPool(sizeof(*S));
   if(!S)return EFI_OUT_OF_RESOURCES;
   S->Physical=Physical;S->Scale=4;

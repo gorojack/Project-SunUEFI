@@ -1,0 +1,18 @@
+# Maintainer: Project-SunUEFI
+pkgname=erhai-firmware
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Firmware blobs, DSP topology and touchscreen firmware for OnePlus Pad 2 Pro (erhai)'
+arch=('any')
+license=('custom')
+depends=('linux-firmware-qcom')
+options=('!strip')
+install=erhai-firmware.install
+source=('90-erhai-zap-firmware.hook')
+sha256sums=('SKIP')
+
+package() {
+  cp -r --preserve=mode,links,timestamps "${startdir}/files/"* "${pkgdir}/"
+  install -Dm644 "${srcdir}/90-erhai-zap-firmware.hook" \
+    "${pkgdir}/usr/share/libalpm/hooks/90-erhai-zap-firmware.hook"
+}

@@ -5,15 +5,38 @@
 // This include uses the parent's Read/Write/WriteByte SPI helpers, which take
 // full byte addresses and expose payload bytes without command/dummy bytes.
 
+#ifndef Y700_TOUCH_FW_BYTES
+#define Y700_TOUCH_FW_BYTES 0x3e000U
+#endif
+#ifndef Y700_TOUCH_MAX_X
+#define Y700_TOUCH_MAX_X 19040U
+#endif
+#ifndef Y700_TOUCH_MAX_Y
+#define Y700_TOUCH_MAX_Y 30400U
+#endif
+#ifndef Y700_TOUCH_PID
+#define Y700_TOUCH_PID 0x6097U
+#endif
+#ifndef Y700_TOUCH_PART_ILM_SIZE
+#define Y700_TOUCH_PART_ILM_SIZE 0x01f19bU
+#define Y700_TOUCH_PART_ILM_CRC  0x59d354d2U
+#define Y700_TOUCH_PART_DLM_SIZE 0x0158bfU
+#define Y700_TOUCH_PART_DLM_CRC  0x942dc244U
+#define Y700_TOUCH_PART_C0_SRAM  0x1158c0U
+#define Y700_TOUCH_PART_C0_CRC   0xc686ea7bU
+#define Y700_TOUCH_PART_C1_SRAM  0x1159c0U
+#define Y700_TOUCH_PART_C1_CRC   0xa5f9bfc6U
+#endif
+
 typedef struct {
   UINT32 Bin, Sram, Size, Crc;
 } Y7_TOUCH_FW_PART;
 
 STATIC CONST Y7_TOUCH_FW_PART mY7TouchParts[] = {
-  {0x000250,0x000000,0x01f19b,0x59d354d2},
-  {0x022000,0x100000,0x0158bf,0x942dc244},
-  {0x000000,0x1158c0,0x0000ff,0xc686ea7b},
-  {0x000100,0x1159c0,0x0000ff,0xa5f9bfc6}
+  {0x000250,0x000000,Y700_TOUCH_PART_ILM_SIZE,Y700_TOUCH_PART_ILM_CRC},
+  {0x022000,0x100000,Y700_TOUCH_PART_DLM_SIZE,Y700_TOUCH_PART_DLM_CRC},
+  {0x000000,Y700_TOUCH_PART_C0_SRAM,0x0000ff,Y700_TOUCH_PART_C0_CRC},
+  {0x000100,Y700_TOUCH_PART_C1_SRAM,0x0000ff,Y700_TOUCH_PART_C1_CRC}
 };
 
 STATIC UINT32 Y7TouchLe32(CONST UINT8 *P) {
@@ -53,7 +76,7 @@ STATIC BOOLEAN Y7TouchValidateImage(VOID) {
   // This is intentionally restricted to the captured Y700/CSOT image. The
   // parent build also verifies its SHA256, 31382287ce3c5842f6df299589233459
   // 056043878deb1d27f7ef6b7f104ce271, before emitting the byte array.
-  if(sizeof(mY700TouchFirmware)!=0x3e000||Y7TouchLe32(F)!=0x250||
+  if(sizeof(mY700TouchFirmware)!=Y700_TOUCH_FW_BYTES||Y7TouchLe32(F)!=0x250||
      F[0x20]!=3||F[0x29]!=0||F[0x28]!=0||
      (UINT32)F[0x3d000]+F[0x3d001]!=0xff||
      !((F[0x3dffd]=='N'&&F[0x3dffe]=='V'&&F[0x3dfff]=='T')||
@@ -102,8 +125,8 @@ STATIC EFI_STATUS InitializeController(VOID) {
   mStep=21;
   BOOLEAN HasInfo=Y7TouchInfo(&Version,&Pid);
   DEBUG((DEBUG_WARN,"SUNUEFI_Y700_TOUCH_FW_EXIST valid=%u version=%02x pid=%04x\n",HasInfo,Version,Pid));
-  if(HasInfo&&Pid!=0x6097)return EFI_UNSUPPORTED;
-  mMaxX=19040;mMaxY=30400;
+  if(HasInfo&&Pid!=Y700_TOUCH_PID)return EFI_UNSUPPORTED;
+  mMaxX=Y700_TOUCH_MAX_X;mMaxY=Y700_TOUCH_MAX_Y;
   // A valid old reset-state byte does not prove the inherited firmware is
   // awake: Android suspend can leave it in deep sleep. Like the original
   // resume path, reload after checking identity rather than inventing a wake.
@@ -159,7 +182,7 @@ STATIC EFI_STATUS InitializeController(VOID) {
     mFirmwareCrcVerified=Y7TouchCrc();
     if(!mFirmwareCrcVerified)continue;
     mStep=28;
-    if(!Y7TouchInfo(&Version,&Pid)||Pid!=0x6097)continue;
+    if(!Y7TouchInfo(&Version,&Pid)||Pid!=Y700_TOUCH_PID)continue;
     mVersion=Version;
     DEBUG((DEBUG_WARN,"SUNUEFI_Y700_TOUCH_BOOTSTRAP success=1 version=%02x pid=%04x attempt=%u\n",Version,Pid,(UINT32)Attempt));
     return EFI_SUCCESS;

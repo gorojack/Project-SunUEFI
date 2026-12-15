@@ -79,10 +79,12 @@ def product_payload(folder):
     require(not (folder / '.incomplete').exists(), 'Product bundle is incomplete')
     meta = read_json(folder / 'manifest.json')
     files = meta.get('files', {})
-    image = read_file(child(folder, 'PianoUEFI-product.img'))
-    fd = read_file(child(folder, 'PianoUEFI-product.fd'))
+    prefix = 'Erhai' if meta.get('device') == 'erhai' or (folder / 'ErhaiUEFI-product.img').is_file() else 'Piano'
+    img_name, fd_name = f'{prefix}UEFI-product.img', f'{prefix}UEFI-product.fd'
+    image = read_file(child(folder, img_name))
+    fd = read_file(child(folder, fd_name))
     shim = read_file(child(folder, 'BootShim.bin'))
-    for name, data in (('PianoUEFI-product.img', image), ('PianoUEFI-product.fd', fd), ('BootShim.bin', shim)):
+    for name, data in ((img_name, image), (fd_name, fd), ('BootShim.bin', shim)):
         checked(data, files.get(name), name)
     require(len(image) >= 4096 and image[:8] == b'ANDROID!', 'Invalid product Android header')
     kernel_bytes, ramdisk_bytes = struct.unpack_from('<II', image, 8)

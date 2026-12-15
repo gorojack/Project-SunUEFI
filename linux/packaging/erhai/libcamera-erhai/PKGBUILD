@@ -1,0 +1,70 @@
+# Maintainer: Project-SunUEFI
+pkgname=libcamera-erhai
+pkgver=0.8.0
+pkgrel=1
+pkgdesc='libcamera 0.8.0 with CAMSS RDI0 + SoftISP support for OnePlus Pad 2 Pro (erhai)'
+arch=('aarch64')
+license=('LGPL-2.1-or-later')
+provides=('libcamera=0.8.0' 'libcamera-ipa=0.8.0' 'libcamera.so=0.8-64' 'libcamera-base.so=0.8-64')
+conflicts=('libcamera' 'libcamera-ipa')
+replaces=('libcamera' 'libcamera-ipa')
+depends=(
+  'gcc-libs'
+  'glibc'
+  'gnutls'
+  'gst-plugins-base-libs'
+  'libdrm'
+  'libelf'
+  'libevent'
+  'libjpeg-turbo'
+  'libpisp'
+  'libtiff'
+  'libunwind'
+  'libyaml'
+  'libyuv'
+  'mesa'
+  'sdl2'
+  'systemd-libs'
+)
+makedepends=('clang' 'git' 'meson' 'ninja' 'pkgconf' 'python-jinja' 'python-ply' 'python-yaml')
+options=('!strip')
+_commit='df8e348d64b4932a0676256ed24f0da3ee9438bc'
+
+build() {
+  if [ "${ERHAI_REBUILD:-0}" != "1" ]; then
+    return 0
+  fi
+
+  local src_dir="${srcdir}/libcamera-${_commit}"
+  if [ ! -d "${src_dir}" ]; then
+    git clone https://gitlab.freedesktop.org/camera/libcamera.git "${src_dir}"
+    git -C "${src_dir}" checkout "${_commit}"
+  fi
+  for p in "${startdir}/patches/"*.patch; do
+    patch -d "${src_dir}" -Np1 -i "${p}"
+  done
+
+  CC=clang CXX=clang++ meson setup "${srcdir}/build" "${src_dir}" \
+    --prefix=/usr \
+    --libdir=/usr/lib \
+    -Dwerror=false \
+    -Dtest=false \
+    -Ddocumentation=disabled \
+    -Dv4l2=enabled \
+    -Dtracing=disabled \
+    -Dgstreamer=enabled \
+    -Dpycamera=disabled \
+    -Dqcam=disabled \
+    -Dlc-compliance=disabled \
+    -Dcam=enabled \
+    -Drpi-awb-nn=disabled
+  ninja -C "${srcdir}/build" -j"$(nproc)"
+}
+
+package() {
+  if [ "${ERHAI_REBUILD:-0}" = "1" ]; then
+    DESTDIR="${pkgdir}" ninja -C "${srcdir}/build" install
+  else
+    tar --no-same-owner -xzf "${startdir}/prebuilt/libcamera-erhai-prebuilt.tar.gz" -C "${pkgdir}"
+  fi
+}

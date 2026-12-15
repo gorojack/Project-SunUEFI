@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "name": "EnvDxeEnhanced",
+  "file_guid": "90a49afd-422f-08ae-9611-e788d3804845",
+  "source": "Original factory UEFI PE and DXE DEPEX sections from erhai uefi_a; binary INF uses the same module definition as the existing piano early DXE INF",
+  "captured_image": {
+    "name": "uefi_a.img",
+    "sha256": "ca72c899177c54a6fa2876d65c9881ba1cbb4ef3dd3afcd584e33ec1194e2dac"
+  },
+  "dispatch": "DXE_DRIVER in FV and DXE APRIORI; no ProductFoundation runtime loading",
+  "files": {
+    "EnvDxeEnhanced.inf": {
+      "bytes": 274,
+      "sha256": "262eb56977a58ea381d796c9f436b6700cc3491c12f8cc4ed661d2a497231c39"
+    },
+    "EnvDxeEnhanced.efi": {
+      "bytes": 77824,
+      "sha256": "d110a01f8615f92e899ad35e6922ae31fd23bcce04b8ac423778d189c29d820d"
+    },
+    "EnvDxeEnhanced.depex": {
+      "bytes": 2,
+      "sha256": "557c754d26e2667287367a856ea5fcd584f35ab796d24a6a875d1648a4637d23"
+    }
+  }
+}

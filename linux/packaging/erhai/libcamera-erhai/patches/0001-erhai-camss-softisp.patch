@@ -1,0 +1,48 @@
+diff -ruN libcam-orig/src/libcamera/pipeline/camss/camss.cpp libcam-patched/src/libcamera/pipeline/camss/camss.cpp
+--- a/src/libcamera/pipeline/camss/camss.cpp	2026-12-14 22:24:17.311416177 +0800
++++ b/src/libcamera/pipeline/camss/camss.cpp	2026-12-14 22:24:17.459542864 +0800
+@@ -168,7 +168,7 @@
+ 	 * need to apply to the sensor to save us working it out again.
+ 	 */
+ 	Orientation requestedOrientation = orientation;
+-	combinedTransform_ = data_->csi_->sensor()->computeTransform(&orientation);
++	combinedTransform_ = Transform::Identity;
+ 	if (orientation != requestedOrientation)
+ 		status = Adjusted;
+ 
+diff -ruN libcam-orig/src/libcamera/pipeline/camss/camss_isp_soft.cpp libcam-patched/src/libcamera/pipeline/camss/camss_isp_soft.cpp
+--- a/src/libcamera/pipeline/camss/camss_isp_soft.cpp	2026-12-14 22:24:17.311101570 +0800
++++ b/src/libcamera/pipeline/camss/camss_isp_soft.cpp	2026-12-14 22:24:17.459676890 +0800
+@@ -12,6 +12,7 @@
+ #include <libcamera/controls.h>
+ #include <libcamera/geometry.h>
+ #include <libcamera/request.h>
++#include <libcamera/formats.h>
+ #include <libcamera/stream.h>
+ 
+ #include "libcamera/internal/camera_sensor.h"
+@@ -176,7 +177,11 @@
+ 	ipa::softisp::IPAConfigInfo configInfo;
+ 	configInfo.sensorControls = sensor_->controls();
+ 
+-	return swIsp_->configure(inputCfg, outputCfgs, configInfo, ispControls);
++	StreamConfiguration swInputCfg = inputCfg;
++	if (swInputCfg.pixelFormat == formats::SRGGB10_CSI2P)
++		swInputCfg.pixelFormat = formats::SBGGR10_CSI2P;
++
++	return swIsp_->configure(swInputCfg, outputCfgs, configInfo, ispControls);
+ }
+ 
+ int CamssIspSoft::allocateBuffers([[maybe_unused]] unsigned int bufferCount)
+diff -ruN libcam-orig/src/libcamera/software_isp/software_isp.cpp libcam-patched/src/libcamera/software_isp/software_isp.cpp
+--- a/src/libcamera/software_isp/software_isp.cpp	2026-12-14 22:24:17.315643258 +0800
++++ b/src/libcamera/software_isp/software_isp.cpp	2026-12-14 22:24:17.459829972 +0800
+@@ -81,7 +81,7 @@
+ SoftwareIsp::SoftwareIsp(PipelineHandler *pipe, const CameraSensor *sensor,
+ 			 ControlInfoMap *ipaControls)
+ 	: ispWorkerThread_("SWIspWorker"),
+-	  dmaHeap_(DmaBufAllocator::DmaBufAllocatorFlag::CmaHeap |
++	  dmaHeap_(
+ 		   DmaBufAllocator::DmaBufAllocatorFlag::SystemHeap |
+ 		   DmaBufAllocator::DmaBufAllocatorFlag::UDmaBuf)
+ {

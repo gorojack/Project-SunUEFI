@@ -15,9 +15,16 @@ case "$sun_profile" in
 esac
 sun_fd_name=piano-stage0.fd
 sun_buildid=SunUEFI-piano-stage0
+sun_device="${SUNUEFI_DEVICE:-piano}"
 if [[ "$sun_profile" == product ]]; then
-  sun_fd_name=PianoUEFI-product.fd
-  sun_buildid=SunUEFI-piano-product
+  if [[ "$sun_device" == erhai ]]; then
+    sun_name=erhaiProduct
+    sun_fd_name=ErhaiUEFI-product.fd
+    sun_buildid=SunUEFI-erhai-product
+  else
+    sun_fd_name=PianoUEFI-product.fd
+    sun_buildid=SunUEFI-piano-product
+  fi
 fi
 rm -f "$sun_root/artifacts/$sun_profile/build-ok.json"
 export PATH="$sun_root/.venv/bin:$sun_tools/bin:$PATH"

@@ -1,0 +1,15 @@
+_enable_services() {
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    udevadm control --reload-rules || true
+  fi
+  systemctl enable erhai-bringup-hw.service erhai-bt-address.service erhai-usb-ncm.service bluetooth.service sshd.service 2>/dev/null || true
+}
+
+post_install() {
+  _enable_services
+}
+
+post_upgrade() {
+  _enable_services
+}

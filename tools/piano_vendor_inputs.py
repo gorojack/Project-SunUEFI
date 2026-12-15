@@ -1,7 +1,8 @@
-"""Load the fixed, minimal Piano firmware inputs without consulting private/.
+"""Load the fixed, minimal device firmware inputs without consulting private/.
 
-These bytes describe captured firmware. Validation is host provenance checking,
-never live hardware ownership or write authorization.
+Two captured bundles are registered: piano (Xiaomi Pad 8 Pro) and erhai
+(OnePlus Pad 2 Pro). These bytes describe captured firmware. Validation is host
+provenance checking, never live hardware ownership or write authorization.
 """
 import hashlib
 import json
@@ -12,17 +13,53 @@ import uuid
 from compose_piano_dtb import read_fdt
 
 ROOT = Path(__file__).resolve().parents[1]
-BUNDLE = 'vendor/piano'
-MANIFEST_SHA256 = '713247b46d5e1ccd25a9df3580a3095e691ebb552dbfacd28a1c431f20e5ef66'
-BOARD_DTB = BUNDLE + '/dtb/piano.dtb'
-BOARD_DTB_SHA256 = '82b2404bc872c1f60eb4c54c62eb9f2094b97586bdc2aeccae9765f5f258aff1'
-BOARD_SOURCE_SHA256 = 'a4b55dd3b77e69be451aaf2263c76f5496c93325767e49f748ee49570611e8d7'
-XBL_DTB = BUNDLE + '/dtb/xbl-config.dtb'
-XBL_DTB_SHA256 = '634ec73dc6d69a07b5af8246e03b0d2ae84dfb9ce9901135121c220443c9cd10'
+DEVICE_INPUTS = {
+    'piano': {
+        'bundle': 'vendor/piano',
+        'manifest_sha256': '713247b46d5e1ccd25a9df3580a3095e691ebb552dbfacd28a1c431f20e5ef66',
+        'board_dtb': 'vendor/piano/dtb/piano.dtb',
+        'board_dtb_sha256': '82b2404bc872c1f60eb4c54c62eb9f2094b97586bdc2aeccae9765f5f258aff1',
+        'board_source_sha256': 'a4b55dd3b77e69be451aaf2263c76f5496c93325767e49f748ee49570611e8d7',
+        'xbl_dtb': 'vendor/piano/dtb/xbl-config.dtb',
+        'xbl_dtb_sha256': '634ec73dc6d69a07b5af8246e03b0d2ae84dfb9ce9901135121c220443c9cd10',
+    },
+    'erhai': {
+        'bundle': 'vendor/erhai',
+        'manifest_sha256': '2ba0a208bbbe92225fab9f2c4a88b0f31c23d17a83c1ddb13b53deb2d04265e8',
+        'board_dtb': 'vendor/erhai/dtb/erhai.dtb',
+        'board_dtb_sha256': '538132592e9a8f8947384535d2d0fe334931ab336415071ef6632cccb8b041da',
+        'board_source_sha256': 'f351971497a5d52cd8e23400b9c0e94e5ca53e9083a0e541526ae2041b7bb813',
+        'xbl_dtb': 'vendor/erhai/dtb/xbl-config.dtb',
+        'xbl_dtb_sha256': 'a5c4cb68e48c14f5bdbe45f14fe38154ab3c2a99f0464c9185026733976d725d',
+    },
+}
+DEFAULT_DEVICE = 'piano'
+BUNDLE = DEVICE_INPUTS[DEFAULT_DEVICE]['bundle']
+MANIFEST_SHA256 = DEVICE_INPUTS[DEFAULT_DEVICE]['manifest_sha256']
+BOARD_DTB = DEVICE_INPUTS[DEFAULT_DEVICE]['board_dtb']
+BOARD_DTB_SHA256 = DEVICE_INPUTS[DEFAULT_DEVICE]['board_dtb_sha256']
+BOARD_SOURCE_SHA256 = DEVICE_INPUTS[DEFAULT_DEVICE]['board_source_sha256']
+XBL_DTB = DEVICE_INPUTS[DEFAULT_DEVICE]['xbl_dtb']
+XBL_DTB_SHA256 = DEVICE_INPUTS[DEFAULT_DEVICE]['xbl_dtb_sha256']
+
+
+def device_inputs(device):
+    if device not in DEVICE_INPUTS:
+        raise ValueError('Unknown device: ' + str(device))
+    return DEVICE_INPUTS[device]
 NATIVE_NAMES = ('SmemDxe', 'DALSys', 'ChipInfo', 'PlatformInfoDxeDriver',
                 'HWIODxeDriver', 'ULogDxe', 'CmdDbDxe', 'PwrUtilsDxe',
                 'RpmhDxe', 'NpaDxe', 'VcsDxe', 'ClockDxe', 'HALIOMMU',
                 'DALTLMM', 'Qup', 'I2C')
+STAGE0_INPUTS = {
+    'erhai': {
+        'bundle': 'vendor/erhai',
+        'manifest_sha256': '15ce7ce14c577eba5a76c33a72b8f0ce298a50420b38a0b2489589bec14a017e',
+        'names': ('EnvDxeEnhanced', 'ShmBridgeDxeLA', 'ScmDxeCompat', 'TzDxeLA', 'ChipInfo',
+                  'PlatformInfoDxeDriver', 'DALSys', 'HWIODxeDriver', 'HALIOMMU', 'SmemDxe'),
+    },
+}
+
 SNAPSHOT_PROPERTIES = frozenset((
     'linux,initrd-start', 'linux,initrd-end', 'kaslr-seed', 'rng-seed',
     'serial-number', 'bootargs', 'linux,elfcorehdr', 'linux,usable-memory-range',
@@ -64,7 +101,7 @@ def _path(base, name):
     return path
 
 
-def _manifest(raw):
+def _manifest(raw, expected_manifest_sha256):
     manifest = json.loads(raw, object_pairs_hook=_unique_pairs)
     if not isinstance(manifest, dict) or type(manifest.get('schema_version')) is not int or manifest['schema_version'] != 1:
         raise ValueError('Unsupported vendor manifest')
@@ -104,9 +141,50 @@ def _manifest(raw):
             raise ValueError('Invalid vendor file length: ' + name)
         if not isinstance(item['sha256'], str) or len(item['sha256']) != 64 or any(c not in '0123456789abcdef' for c in item['sha256']):
             raise ValueError('Invalid vendor file hash: ' + name)
-    if sha(raw) != MANIFEST_SHA256:
+    if sha(raw) != expected_manifest_sha256:
         raise ValueError('Fixed vendor manifest SHA256 mismatch')
     return manifest
+
+
+def load_stage0(root=ROOT, device=DEFAULT_DEVICE):
+    """Load the fixed early-DXE bundle used by the firmware FDF APRIORI list."""
+    if device not in STAGE0_INPUTS:
+        raise ValueError('No stage0 bundle for device: ' + str(device))
+    spec = STAGE0_INPUTS[device]
+    root = Path(root)
+    base = root / spec['bundle'] / 'stage0'
+    if base.is_symlink():
+        raise ValueError('Stage0 bundle directory is a symlink')
+    raw = _path(base, 'manifest.json').read_bytes()
+    if sha(raw) != spec['manifest_sha256']:
+        raise ValueError('Fixed stage0 manifest SHA256 mismatch')
+    manifest = json.loads(raw, object_pairs_hook=_unique_pairs)
+    if not isinstance(manifest, dict) or set(manifest) != {'schema_version', 'target', 'modules'}:
+        raise ValueError('Stage0 manifest field set differs')
+    if manifest['schema_version'] != 1 or manifest['target'].get('device') != device:
+        raise ValueError('Stage0 manifest target differs')
+    modules = manifest['modules']
+    if not isinstance(modules, dict) or set(modules) != set(spec['names']):
+        raise ValueError('Stage0 module set differs from the fixed device')
+    allowed = set(spec['names'])
+    for name, row in modules.items():
+        if set(row) != {'file_guid', 'pe', 'depex', 'pe_sha256', 'depex_sha256'}:
+            raise ValueError('Malformed stage0 module: ' + name)
+        uuid.UUID(row['file_guid'])
+        for field in ('pe', 'depex'):
+            value = row[field]
+            if value is None:
+                continue
+            path = _path(base, value)
+            data = path.read_bytes()
+            if sha(data) != row[field + '_sha256']:
+                raise ValueError('Stage0 module hash mismatch: ' + name + '/' + field)
+            if field == 'pe':
+                validate_pe(data)
+            else:
+                validate_depex(data)
+    return {'device': device, 'manifest': manifest, 'modules': modules,
+            'base': base}
 
 
 def validate_pe(data):
@@ -189,16 +267,19 @@ def validate_board_dtb(data):
     return parsed
 
 
-def load(root=ROOT):
+def load(root=ROOT, device=DEFAULT_DEVICE):
     root = Path(root)
-    base = root / BUNDLE
+    spec = device_inputs(device)
+    base = root / spec['bundle']
     if base.is_symlink() or (root / 'vendor').is_symlink():
         raise ValueError('Vendor bundle directory is a symlink')
     manifest_path = _path(base, 'manifest.json')
     if manifest_path.stat().st_size > 256 * 1024:
         raise ValueError('Vendor manifest exceeds bounded size')
     raw = manifest_path.read_bytes()
-    manifest = _manifest(raw)
+    manifest = _manifest(raw, spec['manifest_sha256'])
+    if manifest['target'].get('device') != device:
+        raise ValueError('Vendor manifest target differs from the selected device')
     allowed = set(manifest['files']) | {'manifest.json', 'README.md'}
     # Inventory only the consumed firmware trees. Ancillary subdirectories are
     # not build inputs; their contents cannot block firmware preparation.
@@ -228,19 +309,27 @@ def load(root=ROOT):
                          'pe_sha256': manifest['files'][row['pe']]['sha256'],
                          'depex_path': paths[row['depex']] if row['depex'] else None}
     board = data[manifest['board_dtb']['path']]
+    if sha(board) != spec['board_dtb_sha256']:
+        raise ValueError('Board DTB differs from the fixed device hash')
+    if manifest['board_dtb']['source_sha256'] != spec['board_source_sha256']:
+        raise ValueError('Board DTB source differs from the fixed device hash')
     validate_board_dtb(board)
-    read_fdt(data[manifest['xbl_config_dtb']['path']])
+    xbl = data[manifest['xbl_config_dtb']['path']]
+    if sha(xbl) != spec['xbl_dtb_sha256']:
+        raise ValueError('xbl_config DTB differs from the fixed device hash')
+    read_fdt(xbl)
     # Independent final reads catch changes during validation.
     if _path(base, 'manifest.json').read_bytes() != raw or any(_path(base, name).read_bytes() != value for name, value in data.items()):
         raise ValueError('Vendor inputs changed during validation')
     return {'manifest': manifest, 'native_drivers': drivers, 'board_dtb': board,
-            'xbl_config_dtb': data[manifest['xbl_config_dtb']['path']], 'paths': paths}
+            'xbl_config_dtb': xbl, 'paths': paths, 'device': device}
 
 
-def source_files(root=ROOT):
+def source_files(root=ROOT, device=DEFAULT_DEVICE):
     root = Path(root)
-    bundle = load(root)
-    return (root / 'tools/piano_vendor_inputs.py', root / BUNDLE / 'manifest.json',
+    bundle = load(root, device)
+    spec = device_inputs(device)
+    return (root / 'tools/piano_vendor_inputs.py', root / spec['bundle'] / 'manifest.json',
             *bundle['paths'].values())
 
 
@@ -252,21 +341,28 @@ def c_array(symbol, data):
     return '\n'.join(rows)
 
 
-def record(root=ROOT, bundle=None):
+def record(root=ROOT, bundle=None, device=DEFAULT_DEVICE):
     root = Path(root)
-    bundle = load(root) if bundle is None else bundle
-    return {'manifest': BUNDLE + '/manifest.json', 'manifest_sha256': MANIFEST_SHA256,
+    bundle = load(root, device) if bundle is None else bundle
+    spec = device_inputs(device)
+    return {'manifest': spec['bundle'] + '/manifest.json', 'manifest_sha256': spec['manifest_sha256'],
             'loader_sha256': sha((root / 'tools/piano_vendor_inputs.py').read_bytes()),
-            'files': {BUNDLE + '/' + name: item['sha256'] for name, item in bundle['manifest']['files'].items()},
-            'board_original_scope_sha256': BOARD_SOURCE_SHA256,
+            'files': {spec['bundle'] + '/' + name: item['sha256'] for name, item in bundle['manifest']['files'].items()},
+            'board_original_scope_sha256': spec['board_source_sha256'],
             'board_snapshot_properties_removed': bundle['manifest']['board_dtb']['removed_properties'],
             'runtime_write_authorized': False}
 
 
 if __name__ == '__main__':
-    loaded = load()
+    import argparse
+    parser = argparse.ArgumentParser(description='Validate a fixed device vendor input bundle.')
+    parser.add_argument('--device', choices=sorted(DEVICE_INPUTS), default=DEFAULT_DEVICE)
+    args = parser.parse_args()
+    spec = device_inputs(args.device)
+    loaded = load(device=args.device)
     print(json.dumps({'status': 'FIXED_VENDOR_INPUTS_VERIFIED_NOT_RUNTIME_AUTHORITY',
-                      'manifest_sha256': MANIFEST_SHA256,
+                      'device': args.device,
+                      'manifest_sha256': spec['manifest_sha256'],
                       'native_drivers': len(loaded['native_drivers']),
                       'files': len(loaded['paths']),
                       'bytes': sum(item['bytes'] for item in loaded['manifest']['files'].values()),

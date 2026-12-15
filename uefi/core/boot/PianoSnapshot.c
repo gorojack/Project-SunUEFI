@@ -8,24 +8,31 @@
 #include <lodepng.h>
 #include <stdlib.h>
 
+#ifndef PIANO_DISPLAY_WIDTH
+#define PIANO_DISPLAY_WIDTH 3200U
+#endif
+#ifndef PIANO_DISPLAY_HEIGHT
+#define PIANO_DISPLAY_HEIGHT 2136U
+#endif
+
 STATIC EFI_EVENT mScreenshot;
 STATIC CONST CHAR8 mBase64[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 STATIC VOID EFIAPI Capture (EFI_EVENT Event, VOID *Context) {
   EFI_GRAPHICS_OUTPUT_PROTOCOL *Gop;
   unsigned char *Pixels, *Png=NULL; size_t PngBytes=0;
-  UINTN Width=800, Height=534; EFI_STATUS Status;
+  UINTN Width=PIANO_DISPLAY_WIDTH/4U, Height=PIANO_DISPLAY_HEIGHT/4U; EFI_STATUS Status;
   gBS->CloseEvent (Event); mScreenshot=NULL;
   Status=gBS->LocateProtocol (&gEfiGraphicsOutputProtocolGuid,NULL,(VOID **)&Gop);
   if (EFI_ERROR (Status) || Gop->Mode==NULL || Gop->Mode->Info==NULL) { return; }
   EFI_GRAPHICS_OUTPUT_MODE_INFORMATION *Info=Gop->Mode->Info;
-  if (Gop->Mode->FrameBufferBase!=0xFC800000ULL || Info->HorizontalResolution!=3200 ||
-      Info->VerticalResolution!=2136 || Info->PixelsPerScanLine!=3200 ||
+  if (Gop->Mode->FrameBufferBase!=0xFC800000ULL || Info->HorizontalResolution!=PIANO_DISPLAY_WIDTH ||
+      Info->VerticalResolution!=PIANO_DISPLAY_HEIGHT || Info->PixelsPerScanLine!=PIANO_DISPLAY_WIDTH ||
       Info->PixelFormat!=PixelBlueGreenRedReserved8BitPerColor ||
-      Gop->Mode->FrameBufferSize<3200ULL*2136*4) { return; }
+      Gop->Mode->FrameBufferSize<(UINT64)PIANO_DISPLAY_WIDTH*PIANO_DISPLAY_HEIGHT*4) { return; }
   Pixels=malloc(Width*Height*4); if(Pixels==NULL) { return; }
   CONST volatile UINT8 *Frame=(CONST volatile UINT8 *)(UINTN)Gop->Mode->FrameBufferBase;
   for (UINTN Y=0;Y<Height;++Y) for (UINTN X=0;X<Width;++X) {
-    CONST volatile UINT8 *Source=Frame+((Y*4)*3200+X*4)*4;
+    CONST volatile UINT8 *Source=Frame+((Y*4)*PIANO_DISPLAY_WIDTH+X*4)*4;
     UINT8 *Target=Pixels+(Y*Width+X)*4;
     Target[0]=Source[2];Target[1]=Source[1];Target[2]=Source[0];Target[3]=255;
   }

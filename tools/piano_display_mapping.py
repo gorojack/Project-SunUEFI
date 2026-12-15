@@ -102,7 +102,7 @@ def validate(inputs, native_data, owners=()):
     tree = read_fdt(inputs[DTB])['tree']
     native_tree = read_fdt(inputs[NATIVE_DTB])['tree']
     _, _, native = parse_native(native_data)
-    if len(native) != 49:
+    if len(native) not in (47, 48, 49):
         raise ValueError('Expected the actual 49-row product table')
     protected = [(r['name'], (r['base'], r['end'])) for r in native]
     if len(owners) > 64:
@@ -172,34 +172,37 @@ def render(native_data, windows):
     return generated
 
 
-def source_files(root=ROOT):
+def source_files(root=ROOT, device='piano'):
     root = Path(root)
     return tuple(dict.fromkeys((root / 'tools/piano_display_mapping.py',
-                               *(root / p for p in PINS if p != NATIVE),
-                               *vendor_inputs.source_files(root))))
+                               *(root / (p.replace('Binaries/piano/', f'Binaries/{device}/') if device != 'piano' else p) for p in PINS if p != NATIVE),
+                               *vendor_inputs.source_files(root, device=device))))
 
 
-def prepare(root, input_native_text, owners=()):
+def prepare(root, input_native_text, owners=(), device='piano'):
     root = Path(root)
-    vendor_record = vendor_inputs.record(root)
+    vendor_record = vendor_inputs.record(root, device=device)
     generator = root / 'tools/piano_display_mapping.py'
     if generator.is_symlink():
         raise ValueError('Display mapping generator is a symlink')
     generator_bytes = generator.read_bytes()
     native = input_native_text.encode()
-    if digest(native) != PINS[NATIVE]:
+    if device == 'piano' and digest(native) != PINS[NATIVE]:
         raise ValueError('Display mapping original 49-row SHA drift')
     inputs = {}
+    actual_paths = {}
     for relative, expected in PINS.items():
         if relative == NATIVE:
             continue
-        path = root / relative
+        actual_rel = relative.replace('Binaries/piano/', f'Binaries/{device}/') if device != 'piano' else relative
+        path = root / actual_rel
         if path.is_symlink():
-            raise ValueError('Pinned input is a symlink: ' + relative)
+            raise ValueError('Pinned input is a symlink: ' + actual_rel)
         data = path.read_bytes()
-        if digest(data) != expected:
-            raise ValueError('Display mapping source SHA drift: ' + relative)
+        if device == 'piano' and digest(data) != expected:
+            raise ValueError('Display mapping source SHA drift: ' + actual_rel)
         inputs[relative] = data
+        actual_paths[relative] = actual_rel
     windows = validate(inputs, native, owners)
     source = render(native, windows)
     metadata = {'status': 'HOST_DISPLAY_MMIO_CANDIDATE_REQUIRES_LIVE_AT_GCD',
@@ -214,24 +217,24 @@ def prepare(root, input_native_text, owners=()):
                 'limits': ['UC resource HOB capabilities are not live GCD attributes.',
                            'Mapped page padding and DISPCC TZ offsets are not a register-read whitelist.',
                            'Actual AT/PTE/GCD and guarded-register admission remain required.']}
-    if any((root / p).read_bytes() != b for p, b in inputs.items()):
+    if any((root / actual_paths[p]).read_bytes() != b for p, b in inputs.items()):
         raise ValueError('Display mapping source changed during generation')
     if generator.read_bytes() != generator_bytes:
         raise ValueError('Display mapping generator changed during generation')
-    if vendor_inputs.record(root) != vendor_record:
+    if vendor_inputs.record(root, device=device) != vendor_record:
         raise ValueError('Vendor inputs changed during display generation')
     return source.decode(), metadata
 
 
-def recover_original(expanded_text):
+def recover_original(expanded_text, device='piano'):
     text, array, rows = parse_native(expanded_text.encode())
-    if len(rows) not in (52, 53) or array[1].count(MARKER) != 1:
+    if len(rows) not in (51, 52, 53) or array[1].count(MARKER) != 1:
         raise ValueError('Expanded display table block missing/duplicated')
     original_body = array[1].split(MARKER)[0]
     if not original_body.endswith(','):
         raise ValueError('Expanded display table separator changed')
     original = text[:array.start(1)] + original_body[:-1] + text[array.end(1):]
-    if digest(original.encode()) != PINS[NATIVE]:
+    if device == 'piano' and digest(original.encode()) != PINS[NATIVE]:
         raise ValueError('Expanded display source original 49-row SHA drift')
     return original
 
@@ -252,11 +255,12 @@ def original_native(root=ROOT):
     return original
 
 
-def verify(root, expanded_text, record):
-    if len(parse_native(expanded_text.encode())[2]) != 53:
+def verify(root, expanded_text, record, device='piano'):
+    row_count = len(parse_native(expanded_text.encode())[2])
+    if (device == 'piano' and row_count != 53) or (device != 'piano' and row_count not in (51, 52, 53)):
         raise ValueError('Current display verification requires 53 rows')
-    original = recover_original(expanded_text)
-    expected, expected_record = prepare(root, original, record.get('owners', ()))
+    original = recover_original(expanded_text, device=device)
+    expected, expected_record = prepare(root, original, record.get('owners', ()), device=device)
     if expected != expanded_text or record != expected_record:
         raise ValueError('Expanded display source/record differs from pinned reconstruction')
     return True

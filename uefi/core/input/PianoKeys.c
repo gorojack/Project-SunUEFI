@@ -116,7 +116,11 @@ STATIC EFI_STATUS Sample (UINT8 *Keys) {
   UINT8 Pon,Gpio;EFI_STATUS Status;
   Status=ReadKeyByte(0x1310,&Pon);if(EFI_ERROR(Status))return Status;
   Status=ReadKeyByte(0x8D10,&Gpio);if(EFI_ERROR(Status))return Status;
+#ifdef SUNUEFI_VOLUME_UP_RESIN
+  *Keys=((Pon&0x80)?KEY_POWER:0)|((Pon&0x40)?KEY_UP:0)|((Gpio&1)?0:KEY_DOWN);
+#else
   *Keys=((Pon&0x80)?KEY_POWER:0)|((Pon&0x40)?KEY_DOWN:0)|((Gpio&1)?0:KEY_UP);
+#endif
   return EFI_SUCCESS;
 }
 

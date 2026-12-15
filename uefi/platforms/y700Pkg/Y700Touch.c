@@ -389,3 +389,26 @@ EFI_STATUS Y700TouchStart(CONST VOID *Fdt) {
   else {EFI_STATUS Cleanup=Y700TouchStop();if(Cleanup!=EFI_SUCCESS)E=Cleanup;}
   mStatus=E;Y700TouchReplay();return E;
 }
+
+#ifdef SUNUEFI_TOUCH_NT36536
+#include "PianoProductOwners.h"
+EFI_STATUS PianoTouchStart(IN CONST VOID *Fdt) { return Y700TouchStart(Fdt); }
+EFI_STATUS PianoTouchStop(VOID *Context, PIANO_PRODUCT_INPUT_RETIRE_REPORT *Report) {
+  (VOID)Context;
+  if (Report == NULL) return EFI_INVALID_PARAMETER;
+  BOOLEAN WasStarted = (mStatus == EFI_SUCCESS) || mRunning || mPins || mClockHeld || mIrqOwned || mHandle != NULL;
+  ZeroMem(Report, sizeof(*Report));
+  Report->Revision = 1;
+  Report->Started = WasStarted;
+  EFI_STATUS S = WasStarted ? Y700TouchStop() : EFI_NOT_STARTED;
+  Report->Returned = TRUE;
+  Report->Timer = (mTimer == NULL) ? EFI_SUCCESS : EFI_DEVICE_ERROR;
+  Report->Protocols = (mHandle == NULL && mPointer.WaitForInput == NULL) ? EFI_SUCCESS : EFI_DEVICE_ERROR;
+  Report->Clean = (S == EFI_SUCCESS) && !mRetained && !mPins && !mClockHeld && !mIrqOwned;
+  Report->Retained = mRetained;
+  Report->Status = S;
+  return S;
+}
+VOID PianoTouchReplay(VOID) { Y700TouchReplay(); }
+VOID PianoTouchPump(VOID) {}
+#endif

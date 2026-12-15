@@ -30,6 +30,7 @@ PORTABLE = (
     'tests/unit/test_check_patch_series.py',
     'tests/unit/test_prepare_sources.py',
     'tests/unit/test_vendor_inputs.py',
+    'tests/unit/test_erhai_platform_inputs.py',
     'tests/unit/test_release_kernel.py',
     'tests/unit/test_release_rootfs.py',
     'tests/unit/test_install_piano.py',

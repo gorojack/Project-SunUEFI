@@ -30,7 +30,9 @@ def align(size, unit=PAGE):
     return (size + unit - 1) // unit * unit
 
 
-def piano_fingerprint(value):
+def piano_fingerprint(value, device='piano'):
+    if device == 'erhai':
+        return '\0' not in value and value.startswith('qti/sun/sun:') and len(value) > len('qti/sun/sun:')
     prefixes = ('Xiaomi/piano/piano:', 'Xiaomi/piano_global/piano:', 'Xiaomi/piano_eea/piano:')
     return '\0' not in value and any(value.startswith(prefix) and len(value) > len(prefix)
                                      for prefix in prefixes)
@@ -57,7 +59,7 @@ def stock_kernel(data):
                     'kernel_sha256': digest(kernel)}
 
 
-def build_selector(output):
+def build_selector(output, device='piano'):
     toolroot = Path(os.environ.get('SUNUEFI_TOOLCHAIN_ROOT', ROOT / 'build/host-tools/usr'))
     cc, ld, objcopy, nm = (toolroot / 'bin' / name for name in ('clang', 'ld.lld', 'llvm-objcopy', 'llvm-nm'))
     environment = {**os.environ, 'LD_LIBRARY_PATH': str(toolroot / 'lib') +
@@ -72,6 +74,8 @@ def build_selector(output):
              '-Wall', '-Wextra', '-Werror', '-Wno-misleading-indentation', '-DPIANO_EARLY_SPLASH', '-DPIANO_EARLY_CHOOSER',
              '-DPIANO_BOOTSELECT_TRACE_ID="'+trace_id+'"',
              '-I' + str(inc), '-I' + str(inc / 'AArch64')]
+    if device == 'erhai':
+        flags.extend(['-DPIANO_DISPLAY_WIDTH=3392U', '-DPIANO_DISPLAY_HEIGHT=2400U', '-DSUNUEFI_VOLUME_UP_RESIN=1', '-DSUNUEFI_SPLASH_DEVICE_ERHAI=1'])
     for index, source in enumerate(sources):
         obj = output / f'entry-{index}.o'
         subprocess.run([str(cc), *flags, '-c', str(source), '-o', str(obj)], check=True, env=environment)
@@ -99,12 +103,12 @@ def build_selector(output):
     return data, labels, {str(p.relative_to(ROOT)): digest(p.read_bytes()) for p in related}
 
 
-def selector_only(output):
+def selector_only(output, device='piano'):
     """Rebuild the entry picker without rebuilding the unchanged EDK2 payload."""
     output = Path(output).resolve()
     require(not output.exists(), 'Output must be a fresh directory')
     output.mkdir(parents=True)
-    binary, labels, inputs = build_selector(output)
+    binary, labels, inputs = build_selector(output, device=device)
     result = {'schema_version': 1, 'interface_version': 1, 'wrapper_version': 1, 'app_abi': 1,
               'selector_bytes': len(binary), 'selector_sha256': digest(binary),
               'selector_memory_bytes': labels['__image_end'], 'metadata_offset': labels['bootselect_metadata'],
@@ -167,7 +171,7 @@ def combine(original, selector, symbols, shim, fd, app):
                            'early_chooser_persists_selection': False}
 
 
-def package(stock, product, output, uefi_request=False):
+def package(stock, product, output, uefi_request=False, device='piano'):
     stock, product, output = Path(stock).resolve(), Path(product).resolve(), Path(output).resolve()
     require(not output.exists(), 'Output must be a fresh directory')
     source = stock.read_bytes()
@@ -177,8 +181,9 @@ def package(stock, product, output, uefi_request=False):
     sys.path.insert(0, str(ROOT / 'tools'))
     from build_integrity import validate
     validate(ROOT, 'product')
+    fd_name = 'ErhaiUEFI-product.fd' if device == 'erhai' else 'PianoUEFI-product.fd'
     components = {}
-    for name in ('PianoUEFI-product.fd', 'BootShim.bin'):
+    for name in (fd_name, 'BootShim.bin'):
         data = (product / name).read_bytes()
         require(manifest['files'][name] == {'bytes': len(data), 'sha256': digest(data)}, 'Product component changed: ' + name)
         components[name] = data
@@ -186,8 +191,8 @@ def package(stock, product, output, uefi_request=False):
     output.mkdir(parents=True)
     (output / '.incomplete').write_text('Host packaging has not completed.\n')
     work = output / '.work';work.mkdir()
-    selector, symbols, inputs = build_selector(work)
-    combined, layout = combine(kernel, selector, symbols, components['BootShim.bin'], components['PianoUEFI-product.fd'], app)
+    selector, symbols, inputs = build_selector(work, device=device)
+    combined, layout = combine(kernel, selector, symbols, components['BootShim.bin'], components[fd_name], app)
     header = bytearray(source[:PAGE]);struct.pack_into('<I', header, 8, len(combined))
     if uefi_request:
         existing = bytes(header[44:1580]).split(b'\0', 1)[0]
@@ -195,7 +200,7 @@ def package(stock, product, output, uefi_request=False):
         command_line = existing + (b' ' if existing else b'') + b'sunuefi.boot=uefi'
         require(len(command_line) < 1536, 'Request exceeds BOOT cmdline capacity')
         header[44:1580] = command_line.ljust(1536, b'\0')
-    image = output / 'PianoUEFI-product.img'
+    image = output / ('ErhaiUEFI-product.img' if device == 'erhai' else 'PianoUEFI-product.img')
     image.write_bytes(header + combined)
     # Generate valid metadata, retaining the stock OS properties and rollback
     # index. This does not alter the device's vbmeta or provide an OEM signature.
@@ -205,7 +210,7 @@ def package(stock, product, output, uefi_request=False):
     info = subprocess.check_output(command + ['info_image', '--image', str(stock)], text=True)
     rollback = int(re.search(r'^Rollback Index:\s+(\d+)', info, re.M).group(1))
     props = re.findall(r"^    Prop: ([^ ]+) -> '([^']*)'$", info, re.M)
-    require(any(k == 'com.android.build.boot.fingerprint' and piano_fingerprint(v) for k, v in props), 'Stock input is not the supported Piano ROM family')
+    require(any(k == 'com.android.build.boot.fingerprint' and piano_fingerprint(v, device) for k, v in props), f'Stock input is not the supported {device} ROM family')
     args = command + ['add_hash_footer', '--image', str(image), '--dynamic_partition_size', '--partition_name', 'boot',
                       '--algorithm', 'NONE', '--flags', '0', '--rollback_index', str(rollback), '--salt', '']
     for key, value in props:
@@ -229,7 +234,7 @@ def package(stock, product, output, uefi_request=False):
                      'trace_id': digest(b''.join((ROOT / path).read_bytes() for path in inputs if path.endswith(('.S','.c'))))[:16],
                      'selector_sha256': digest(selector), 'selector_bytes': len(selector),
                      'app_abi': 1, 'wrapper_version': 1, 'selector_memory_bytes': symbols['__image_end'],
-                     'metadata_offset': symbols['bootselect_metadata'], 'product_fd_sha256': digest(components['PianoUEFI-product.fd']),
+                     'metadata_offset': symbols['bootselect_metadata'], 'product_fd_sha256': digest(components[fd_name]),
                      'app_payload_sha256': digest(app), 'source_files': inputs,
                      'entry_policy': 'saved-request-with-early-picker', 'request_bootarg': 'sunuefi.boot=uefi',
                      'early_chooser_enabled': True, 'early_chooser_timeout_seconds': 3,
@@ -262,6 +267,7 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--selector-only', action='store_true', help='Build selector.bin and selector.json, reusing existing EDK2/stock payloads later')
     parser.add_argument('--uefi-request', action='store_true', help='Host diagnostic only: persistent cmdline request, NOT a verified one-shot installation')
+    parser.add_argument('--device', choices=('piano', 'erhai'), default='piano')
     args = parser.parse_args()
     try:
         if args.selector_only:
@@ -270,7 +276,7 @@ if __name__ == '__main__':
             print(json.dumps(result, indent=2))
         else:
             require(args.stock_boot is not None, '--stock-boot is required for combined BOOT packaging')
-            result = package(args.stock_boot, args.product, args.output, args.uefi_request)
+            result = package(args.stock_boot, args.product, args.output, args.uefi_request, device=args.device)
             print(json.dumps({'status': result['status'], 'layout': result['layout'], 'files': result['files']}, indent=2))
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         raise SystemExit(str(error))
