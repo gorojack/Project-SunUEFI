@@ -17,7 +17,7 @@ BASE=ROOT/'upstream/Mu-Silicium/Mu_Basecore'
 sys.path.insert(0,str(ROOT/'tools'))
 from prepare_product_early_memory import prepare,sec_source,verify,source_inputs,EARLY_CORE_FILES
 from prepare_product import fix_product_low_heap
-import piano_vendor_inputs as vendor_inputs
+import vendor_inputs as vendor_inputs
 from test_product_low_memory import function
 from core_source import core_source
 

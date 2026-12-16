@@ -27,9 +27,9 @@ class ProductOsBootWiringTests(unittest.TestCase):
         # Installed handoff files, the generated memory map and the derived ClockDxe come from the build
         prepared=active_root(ROOT)
         if prepared==ROOT:self.skipTest('firmware workspace not prepared; run ./build.sh uefi')
-        import piano_vendor_inputs as vendor
+        import vendor_inputs as vendor
         shutil.copytree(ROOT/'vendor/piano',root/'vendor/piano')
-        for relative in ('tools/piano_vendor_inputs.py','tools/apply_firmware_patches.py'):
+        for relative in ('tools/vendor_inputs.py','tools/apply_firmware_patches.py'):
             destination=root/relative;destination.parent.mkdir(parents=True,exist_ok=True)
             shutil.copyfile(ROOT/relative,destination)
         shutil.copytree(ROOT/'patches/firmware',root/'patches/firmware')

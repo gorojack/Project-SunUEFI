@@ -4,8 +4,8 @@ from pathlib import Path
 import os,subprocess,sys,tempfile,unittest
 ROOT=Path(__file__).resolve().parents[2];BASE=ROOT/'upstream/Mu-Silicium/Mu_Basecore'
 sys.path.insert(0,str(ROOT/'tools'))
-import piano_vendor_inputs as vendor
-from piano_inherited_clock import derive
+import vendor_inputs as vendor
+from inherited_clock import derive
 HOST_PROCESSOR_BIND='AArch64' if platform.machine() in ('aarch64','arm64') else 'X64'
 TOOLCHAIN=Path(os.environ.get('SUNUEFI_TOOLCHAIN_ROOT',ROOT/'build/host-tools/usr'))
 class DisplayClockLeaseTests(unittest.TestCase):

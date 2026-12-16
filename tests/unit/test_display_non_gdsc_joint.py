@@ -7,8 +7,8 @@ from test_display_clock_pipeline import function,object_comparison
 from piano_mu_map_fixture import write_mu_map_fixture
 ROOT=Path(__file__).resolve().parents[2];BASE=ROOT/'upstream/Mu-Silicium/Mu_Basecore'
 sys.path.insert(0,str(ROOT/'tools'))
-import piano_vendor_inputs as vendor
-from piano_inherited_clock import derive
+import vendor_inputs as vendor
+from inherited_clock import derive
 from core_source import core_include_dirs
 HOST_PROCESSOR_BIND='AArch64' if platform.machine() in ('aarch64','arm64') else 'X64'
 def c_function(text,name):

@@ -20,7 +20,7 @@ import sys, shutil
 from pathlib import Path
 root=Path(sys.argv[1]); device=sys.argv[2]
 sys.path.insert(0,str(root/'tools'))
-from piano_vendor_inputs import load
+from vendor_inputs import load
 bundle=load(root, device=device)
 target=root/f'upstream/Mu-Silicium/Resources/DTBs/{device}.dtb'
 target.parent.mkdir(parents=True,exist_ok=True)

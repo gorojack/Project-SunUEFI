@@ -329,7 +329,7 @@ def source_files(root=ROOT, device=DEFAULT_DEVICE):
     root = Path(root)
     bundle = load(root, device)
     spec = device_inputs(device)
-    return (root / 'tools/piano_vendor_inputs.py', root / spec['bundle'] / 'manifest.json',
+    return (root / 'tools/vendor_inputs.py', root / spec['bundle'] / 'manifest.json',
             *bundle['paths'].values())
 
 
@@ -346,7 +346,7 @@ def record(root=ROOT, bundle=None, device=DEFAULT_DEVICE):
     bundle = load(root, device) if bundle is None else bundle
     spec = device_inputs(device)
     return {'manifest': spec['bundle'] + '/manifest.json', 'manifest_sha256': spec['manifest_sha256'],
-            'loader_sha256': sha((root / 'tools/piano_vendor_inputs.py').read_bytes()),
+            'loader_sha256': sha((root / 'tools/vendor_inputs.py').read_bytes()),
             'files': {spec['bundle'] + '/' + name: item['sha256'] for name, item in bundle['manifest']['files'].items()},
             'board_original_scope_sha256': spec['board_source_sha256'],
             'board_snapshot_properties_removed': bundle['manifest']['board_dtb']['removed_properties'],

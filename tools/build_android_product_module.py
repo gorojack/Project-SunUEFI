@@ -117,7 +117,8 @@ def build(args):
     if not re.fullmatch(r'[0-9A-Za-z.+_-]+', version):
         raise ValueError('Module version is not a safe artifact filename')
     work, artifacts = args.work.resolve(), args.output.resolve()
-    zip_prefix = 'SunUEFI-Erhai-' if args.device == 'erhai' else 'SunUEFI-Piano-'
+    from device_profiles import device_profile
+    zip_prefix = device_profile(args.device)['zip_prefix']
     output = artifacts / (zip_prefix + version + '.zip')
     work.mkdir(parents=True, exist_ok=True)
     (work / '.incomplete').write_text('Android module build has not completed.\n')

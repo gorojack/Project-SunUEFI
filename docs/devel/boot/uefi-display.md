@@ -88,7 +88,7 @@ DISPCC 或 DPU，也不修改时钟寄存器。下一轮以最后可见编号和
 因此白屏出现在原厂时钟初始化阶段，早于 SimpleInit；不是菜单绘图自身导致。
 尚未定位到初始化块中某个单独的 PLL 或寄存器操作。
 
-正式构建通过 `tools/piano_inherited_clock.py` 在工作副本派生 ClockDxe：
+正式构建通过 `tools/inherited_clock.py` 在工作副本派生 ClockDxe：
 
 * RVA `0xc784`：将启动时调用 `0xc540` 的 `BL` 改为 `MOV w0,#0`，延后整个
   CESTA/media 自动初始化过程。

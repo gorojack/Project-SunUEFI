@@ -10,9 +10,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
-import piano_vendor_inputs as vendor
+import vendor_inputs as vendor
 from compose_piano_dtb import read_fdt, write_fdt
-from piano_inherited_clock import derive, ORIGINAL_SHA256, DERIVED_SHA256
+from inherited_clock import derive, ORIGINAL_SHA256, DERIVED_SHA256
 from core_source import core_source
 
 

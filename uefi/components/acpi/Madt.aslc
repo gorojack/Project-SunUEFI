@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-#include "PianoAcpi.h"
+#include "SunAcpi.h"
 
 typedef struct {
   EFI_ACPI_6_3_MULTIPLE_APIC_DESCRIPTION_TABLE_HEADER    Madt;
   EFI_ACPI_6_3_GIC_STRUCTURE                             Cpu[8];
   EFI_ACPI_6_3_GIC_DISTRIBUTOR_STRUCTURE                 Distributor;
   EFI_ACPI_6_3_GIC_ITS_STRUCTURE                         Its;
-} PIANO_MADT;
+} SUN_MADT;
 
 // The board uses a 256 KiB stride. Advertise each GICR frame rather than
 // relying on the OS to derive that stride from a single contiguous region.
@@ -19,9 +19,9 @@ typedef struct {
     .GICRBaseAddress = 0x16080000 + 0x40000 * (Uid),               \
     .MPIDR = Mpidr, .ProcessorPowerEfficiencyClass = Efficiency }
 
-STATIC PIANO_MADT mMadt = {
-  .Madt.Header = PIANO_ACPI_HEADER (EFI_ACPI_6_3_MULTIPLE_APIC_DESCRIPTION_TABLE_SIGNATURE,
-                                   PIANO_MADT, EFI_ACPI_6_3_MULTIPLE_APIC_DESCRIPTION_TABLE_REVISION),
+STATIC SUN_MADT mMadt = {
+  .Madt.Header = SUN_ACPI_HEADER (EFI_ACPI_6_3_MULTIPLE_APIC_DESCRIPTION_TABLE_SIGNATURE,
+                                   SUN_MADT, EFI_ACPI_6_3_MULTIPLE_APIC_DESCRIPTION_TABLE_REVISION),
   .Cpu = {
     CPU_INTERFACE (0, 0x00000, 0),
     CPU_INTERFACE (1, 0x00100, 0),

@@ -7,13 +7,14 @@ import os
 from pathlib import Path
 import uuid
 from firmware_workspace import active_root, validate_sources
+from device_profiles import device_profile
 
 NAMES={'stage0':'piano','probe':'pianoProbe','linux':'pianoLinux','gui':'pianoGui','product':'pianoProduct'}
 
 def output_names(profile):
     if profile!='product':return ('piano-stage0.fd','BootShim.bin')
     device=os.environ.get('SUNUEFI_DEVICE','piano')
-    return ('ErhaiUEFI-product.fd' if device=='erhai' else 'PianoUEFI-product.fd','BootShim.bin')
+    return (device_profile(device)['fd_name'],'BootShim.bin')
 
 
 def sha(path):
@@ -25,7 +26,7 @@ def inputs(root,profile):
     if profile=='product':root=active_root(root)
     device=os.environ.get('SUNUEFI_DEVICE','piano') if profile=='product' else 'piano'
     ws=root/'upstream/Mu-Silicium'
-    pkg_name='erhaiProduct' if (profile=='product' and device=='erhai') else NAMES[profile]
+    pkg_name=device_profile(device)['pkg_name'] if profile=='product' else NAMES[profile]
     platform=ws/'Platforms/Xiaomi'/f'{pkg_name}Pkg'
     if not platform.is_dir():
         raise ValueError('Prepared platform is missing')
@@ -38,7 +39,7 @@ def inputs(root,profile):
               root/'tools/build_stage0.sh',root/'tools/build_integrity.py'):
         if p.is_file():files.add(p)
     if profile=='product':
-        import piano_vendor_inputs as vendor_inputs
+        import vendor_inputs as vendor_inputs
         vendor_record=vendor_inputs.record(root,device=device)
         files.update(vendor_inputs.source_files(root,device=device))
         files.update(path for path in (root/'patches/firmware').rglob('*') if path.is_file())

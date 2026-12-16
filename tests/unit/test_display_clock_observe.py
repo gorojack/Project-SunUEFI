@@ -10,8 +10,8 @@ import tempfile
 import unittest
 ROOT=Path(__file__).resolve().parents[2];INC=ROOT/'upstream/Mu-Silicium/Mu_Basecore/MdePkg/Include'
 sys.path.insert(0,str(ROOT/'tools'))
-import piano_vendor_inputs as vendor
-from piano_inherited_clock import derive
+import vendor_inputs as vendor
+from inherited_clock import derive
 from core_source import core_include_dirs
 HOST_PROCESSOR_BIND='AArch64' if platform.machine() in ('aarch64','arm64') else 'X64'
 TOOLCHAIN=Path(os.environ.get('SUNUEFI_TOOLCHAIN_ROOT',ROOT/'build/host-tools/usr'))

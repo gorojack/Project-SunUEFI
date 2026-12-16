@@ -8,7 +8,7 @@ import re
 import struct
 
 from compose_piano_dtb import read_fdt
-import piano_vendor_inputs as vendor_inputs
+import vendor_inputs as vendor_inputs
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = 'uefi/platforms/pianoProductPkg/Library/MemoryMapLib/MemoryMapLib.c'
@@ -20,7 +20,7 @@ PINS = {
     NATIVE: '04ef5a00cee0123d4870a82670e677bfec2af5c360342fc5e0d9092bd7cbb9df',
     NATIVE_DTB: vendor_inputs.XBL_DTB_SHA256,
     # Product staging retains CESTA startup clock refs; the immutable original
-    # and exact derivation are checked by piano_inherited_clock.
+    # and exact derivation are checked by inherited_clock.
     CLOCK_PE: 'abb63e6cc5d96dc2c3256f5a09ba0a30216150fa7aea595743d84ef067686f60',
     'upstream/Mu-Silicium/Silicon/Silicium/SiliciumPkg/Include/Library/MemoryMapLib.h': 'c60c4b80e81388d40148cc014a25f22a20a89a1722c6dd0f1e784efa3268816b',
     'upstream/Mu-Silicium/Silicon/Silicium/SiliciumPkg/Library/MemoryInitPeiLib/MemoryInitPei.c': 'dced274a5e31484b647e643fa255439a9a6f6eb5fc210671233614ed80ef2edb',

@@ -31,9 +31,8 @@ def align(size, unit=PAGE):
 
 
 def piano_fingerprint(value, device='piano'):
-    if device == 'erhai':
-        return '\0' not in value and value.startswith('qti/sun/sun:') and len(value) > len('qti/sun/sun:')
-    prefixes = ('Xiaomi/piano/piano:', 'Xiaomi/piano_global/piano:', 'Xiaomi/piano_eea/piano:')
+    from device_profiles import device_profile
+    prefixes = device_profile(device)['boot_fingerprint_prefixes']
     return '\0' not in value and any(value.startswith(prefix) and len(value) > len(prefix)
                                      for prefix in prefixes)
 
@@ -74,8 +73,8 @@ def build_selector(output, device='piano'):
              '-Wall', '-Wextra', '-Werror', '-Wno-misleading-indentation', '-DPIANO_EARLY_SPLASH', '-DPIANO_EARLY_CHOOSER',
              '-DPIANO_BOOTSELECT_TRACE_ID="'+trace_id+'"',
              '-I' + str(inc), '-I' + str(inc / 'AArch64')]
-    if device == 'erhai':
-        flags.extend(['-DPIANO_DISPLAY_WIDTH=3392U', '-DPIANO_DISPLAY_HEIGHT=2400U', '-DSUNUEFI_VOLUME_UP_RESIN=1', '-DSUNUEFI_SPLASH_DEVICE_ERHAI=1'])
+    from device_profiles import device_profile
+    flags.extend(device_profile(device)['selector_cflags'])
     for index, source in enumerate(sources):
         obj = output / f'entry-{index}.o'
         subprocess.run([str(cc), *flags, '-c', str(source), '-o', str(obj)], check=True, env=environment)
@@ -181,7 +180,9 @@ def package(stock, product, output, uefi_request=False, device='piano'):
     sys.path.insert(0, str(ROOT / 'tools'))
     from build_integrity import validate
     validate(ROOT, 'product')
-    fd_name = 'ErhaiUEFI-product.fd' if device == 'erhai' else 'PianoUEFI-product.fd'
+    from device_profiles import device_profile
+    profile = device_profile(device)
+    fd_name = profile['fd_name']
     components = {}
     for name in (fd_name, 'BootShim.bin'):
         data = (product / name).read_bytes()
@@ -200,7 +201,7 @@ def package(stock, product, output, uefi_request=False, device='piano'):
         command_line = existing + (b' ' if existing else b'') + b'sunuefi.boot=uefi'
         require(len(command_line) < 1536, 'Request exceeds BOOT cmdline capacity')
         header[44:1580] = command_line.ljust(1536, b'\0')
-    image = output / ('ErhaiUEFI-product.img' if device == 'erhai' else 'PianoUEFI-product.img')
+    image = output / profile['img_name']
     image.write_bytes(header + combined)
     # Generate valid metadata, retaining the stock OS properties and rollback
     # index. This does not alter the device's vbmeta or provide an OEM signature.

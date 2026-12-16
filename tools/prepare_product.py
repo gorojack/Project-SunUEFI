@@ -17,7 +17,7 @@ from prepare_gui_profile import SETUP_DSC_ADDITIONS, SETUP_FV_MODULES
 from prepare_product_early_memory import prepare as prepare_early_memory, verify as verify_early_memory, unbind_memory_map
 from prepare_product_handoff import prepare as prepare_handoff, stage_provider, verify_provider
 import piano_display_mapping as display_mapping
-import piano_vendor_inputs as vendor_inputs
+import vendor_inputs as vendor_inputs
 from core_source import core_source, has_core_source
 
 CORE_GUID='35E0D1B5-93CE-4D6A-9A93-6ADAA3F26C40'
@@ -302,58 +302,8 @@ def prepare_touch_firmware(root,app):
     return record
 
 
-def prepare_erhai_touch(root,app,board_dtb):
-    """Bind erhai NT36536 SPI touch wiring and firmware from the pinned board DTB."""
-    from compose_piano_dtb import read_fdt
-    tree=read_fdt(board_dtb)['tree']
-    spi_node='/soc/qcom,qupv3_1_geni_se@ac0000/spi@a90000'
-    touch_node=spi_node+'/nt36536@0'
-    if spi_node not in tree or touch_node not in tree:
-        raise ValueError('Erhai NT36536 SPI node missing from board DTB')
-    if tree[spi_node].get('reg')!=struct.pack('>II',0xa90000,0x4000):
-        raise ValueError('Erhai SPI touch controller register changed')
-    touch=tree[touch_node]
-    if (touch.get('compatible')!=b'novatek,nf_nt36536\0' or
-            struct.unpack('>I',touch['cs-gpio'][4:8])[0]!=51 or
-            struct.unpack('>I',touch['irq-gpio'][4:8])[0]!=162):
-        raise ValueError('Erhai NT36536 wiring changed')
-    max_x,max_y=struct.unpack('>II',touch['touchpanel,panel-coords'])
-    fw=touch['firmware-data-0']
-    digest=hashlib.sha256(fw).hexdigest()
-    expected_sha='3e3596895975b28459b1937ea35c819b96386b82cbdcc9c61592af8488db702b'
-    if len(fw)!=0x3f000 or digest!=expected_sha:
-        raise ValueError('Erhai NT36536 firmware changed from pinned DTB')
-    ilm_bin,ilm_sram,ilm_size=struct.unpack_from('<3I',fw,0)
-    dlm_bin,dlm_sram,dlm_size=struct.unpack_from('<3I',fw,12)
-    ilm_crc,dlm_crc=struct.unpack_from('<2I',fw,0x18)
-    c0_sram,c0_size,c0_bin,c0_crc=struct.unpack_from('<4I',fw,0xf0)
-    c1_sram,c1_size,c1_bin,c1_crc=struct.unpack_from('<4I',fw,0x1f0)
-    pid=struct.unpack_from('<H',fw,0x3d022)[0]
-    header=(
-        '// Generated from erhai board DTB NT36536 firmware-data-0, not tracked\n#pragma once\n'
-        '#define Y700_TOUCH_FRAME_BYTES 108U\n'
-        '#define Y700_TOUCH_EVENT 0x130900U\n'
-        f'#define Y700_TOUCH_FW_BYTES 0x{len(fw):x}U\n'
-        f'#define Y700_TOUCH_MAX_X {max_x}U\n'
-        f'#define Y700_TOUCH_MAX_Y {max_y}U\n'
-        f'#define Y700_TOUCH_PID 0x{pid:04x}U\n'
-        f'#define Y700_TOUCH_PART_ILM_SIZE 0x{ilm_size:06x}U\n'
-        f'#define Y700_TOUCH_PART_ILM_CRC  0x{ilm_crc:08x}U\n'
-        f'#define Y700_TOUCH_PART_DLM_SIZE 0x{dlm_size:06x}U\n'
-        f'#define Y700_TOUCH_PART_DLM_CRC  0x{dlm_crc:08x}U\n'
-        f'#define Y700_TOUCH_PART_C0_SRAM  0x{c0_sram:06x}U\n'
-        f'#define Y700_TOUCH_PART_C0_CRC   0x{c0_crc:08x}U\n'
-        f'#define Y700_TOUCH_PART_C1_SRAM  0x{c1_sram:06x}U\n'
-        f'#define Y700_TOUCH_PART_C1_CRC   0x{c1_crc:08x}U\n'
-        f'#define Y700_TOUCH_NODE "{spi_node}"\n'
-        'STATIC CONST UINT8 mY700TouchFirmware[]={\n'
-    )
-    header+=''.join(','.join(f'0x{b:02x}' for b in fw[i:i+24])+',\n' for i in range(0,len(fw),24))+'};\n'
-    (app/'Y700TouchConfig.h').write_text(header)
-    for name in ('Y700Touch.c','Y700Touch.h','Y700TouchDecode.h','Y700TouchFirmware.inc'):
-        shutil.copyfile(root/'uefi/platforms/y700Pkg'/name,app/name)
-    return {'source':'vendor/erhai/dtb/erhai.dtb','sha256':digest,'bytes':len(fw),'raw_max':[max_x,max_y]}
-
+from device_profiles import device_profile
+from erhai_touch import prepare_erhai_touch
 
 def backend_status():
     # Integration/validation state is separate from the required enabled set.
@@ -426,7 +376,7 @@ def native_modules(root,app,inputs=None,device='piano'):
         if name=='ClockDxe':
             # Keep ABL's active display path while the same real provider serves
             # UFS/USB. Original capture stays immutable; expose the derivation.
-            from piano_inherited_clock import derive
+            from inherited_clock import derive
             derived,retention=derive(source.read_bytes(),device=device);target.write_bytes(derived)
         else:shutil.copyfile(source,target)
         dep=Path(row['depex_path']).read_bytes() if row['depex_path'] else b'\x06\x08'
@@ -532,7 +482,8 @@ def core_inf(device='piano'):
 
 
 def prepare(root=ROOT,device='piano'):
-    pkg_name=f'{device}Product'
+    profile=device_profile(device)
+    pkg_name=profile['pkg_name']
     contract=validate(json.loads((root/f'config/{device}-product.json').read_text()))
     inputs=vendor_inputs.load(root,device=device)
     vendor_record=vendor_inputs.record(root,inputs,device=device)
@@ -553,7 +504,7 @@ def prepare(root=ROOT,device='piano'):
     (product_app/'app-payload.bin').write_bytes(struct.pack('<16sIIQ32s',b'SUNUEFI-APPv1\0',1,64,len(raw),hashlib.sha256(raw).digest())+raw)
     target=root/f'uefi/platforms/{pkg_name}Pkg'
     if target.exists():shutil.rmtree(target)
-    template_name='pianoProbe' if device=='piano' else 'erhai'
+    template_name=profile['template_name']
     shutil.copytree(root/f'uefi/platforms/{template_name}Pkg',target)
     for path in target.rglob('*'):
         if path.is_file() and path.suffix in ('.c','.h','.inf','.dsc','.dec','.fdf','.py'):
@@ -700,15 +651,16 @@ def prepare(root=ROOT,device='piano'):
     display_test=os.environ.get('SUNUEFI_DISPLAY_DIAGNOSTIC','0')
     if display_test not in ('0','1','2'):raise ValueError('SUNUEFI_DISPLAY_DIAGNOSTIC must be 0, 1 or 2')
     device_flags=() if device=='piano' else (
-        'PIANO_DISPLAY_WIDTH=3392',
-        'PIANO_DISPLAY_HEIGHT=2400',
+        f'PIANO_DISPLAY_WIDTH={profile["display_width"]}',
+        f'PIANO_DISPLAY_HEIGHT={profile["display_height"]}',
+        'SUNUEFI_DEVICE_ERHAI=1',
         'SUNUEFI_INIT_RAMOOPS=1',
         'SUNUEFI_VOLUME_UP_RESIN=1',
         'SUNUEFI_TOUCH_NT36536=1',
-        'SUNUEFI_DTB_COMPATIBLE=\\"oneplus,erhai\\"',
-        'SUNUEFI_DEVICE_NAME=\\"erhai\\"',
-        'SUNUEFI_FASTBOOT_PRODUCT=\\"erhai-sunuefi\\"',
-        'SUNUEFI_FASTBOOT_SERIAL=\\"SunUEFI-erhai\\"',
+        f'SUNUEFI_DTB_COMPATIBLE=\\"{profile["dtb_compatible"]}\\"',
+        f'SUNUEFI_DEVICE_NAME=\\"{profile["codename"]}\\"',
+        f'SUNUEFI_FASTBOOT_PRODUCT=\\"{profile["fastboot_product"]}\\"',
+        f'SUNUEFI_FASTBOOT_SERIAL=\\"{profile["fastboot_serial"]}\\"',
         'SUNUEFI_SPLASH_DEVICE_ERHAI=1',
     )
     flags=PRODUCT_FLAGS+('PIANO_PRODUCT_DISPLAY_TEST='+display_test,)+device_flags

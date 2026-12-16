@@ -131,7 +131,7 @@ def verify_firmware(root=ROOT, source_build=False):
             ['git', '-C', repository, 'status', '--porcelain=v1', '--untracked-files=all'], text=True)
         if head != row['commit'] or changes:
             raise ValueError('Shared firmware upstream source differs: ' + name)
-    from piano_vendor_inputs import load
+    from vendor_inputs import load
     load(root)
 
     folder = root / 'artifacts/product'
